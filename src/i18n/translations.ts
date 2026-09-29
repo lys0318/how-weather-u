@@ -210,7 +210,7 @@ export const translations = {
       partMorning: '아침 {hour}시 {temp}도로 시작해,',
       partAfternoon: '낮 {hour}시에는 {temp}도까지 올라 {mood}가 이어지고,',
       partNight: '밤 {hour}시에는 {temp}도가 예상됩니다.',
-      partMorningEnd: '아침 {hour}시에는 {temp}도, {mood} 정도의 날씨가 예상됩니다.',
+      partMorningEnd: '아침 {hour}시에는 {temp}도로 {mood}가 예상됩니다.',
       partAfternoonEnd: '낮 {hour}시에는 {temp}도까지 올라 {mood}가 예상됩니다.',
       partNightEnd: '밤 {hour}시에는 {temp}도로 하루를 마무리하겠습니다.',
       rangeOnly: '오늘은 {min}도에서 {max}도 사이의 기온을 보이겠습니다.',

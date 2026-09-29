@@ -107,7 +107,7 @@ export function buildCasterBrief(weather: WeatherInfo, currentHour: number): Cas
   if (slots.length > 0) {
     const parts = slots.map((s, i) => {
       const o = outfitFor(s.temp);
-      const mood = en ? o.en.name : o.ko.name;
+      const mood = en ? o.en.name : o.ko.phrase; // '{mood}가' — 이름('더움')을 그대로 넣으면 '더움가'가 된다
       // 마지막 조각만 문장을 맺는 어미를 쓴다
       const last = i === slots.length - 1;
       return translate(`caster.part${cap(s.key)}${last ? 'End' : ''}`, {
@@ -155,16 +155,18 @@ export function buildCasterBrief(weather: WeatherInfo, currentHour: number): Cas
   // 2) 하늘 상태 — 오늘 대부분을 차지하는 컨디션
   const dom = dominantCondition(weather, currentHour);
   const meta = CONDITION_META[dom.condition];
+  const u = computeUmbrella(weather, currentHour);
+  // 70% 이상이면 "하루 종일", 아니면 "대체로".
+  // 단, 비가 예보돼 있는데 "하루 종일 맑음"이라고 하면 틀린 말이 되니 "대체로"로 낮춘다.
+  const allDay = dom.ratio >= 0.7 && (RAINY.includes(dom.condition) || !u.needed);
   lines.push({
     kind: 'sky',
-    // 70% 이상이면 "하루 종일", 아니면 "대체로"
-    text: translate(dom.ratio >= 0.7 ? 'caster.skyAllDay' : 'caster.skyMostly', {
+    text: translate(allDay ? 'caster.skyAllDay' : 'caster.skyMostly', {
       sky: en ? meta.en.toLowerCase() : meta.ko,
     }),
   });
 
   // 3) 비 — 시각을 명시
-  const u = computeUmbrella(weather, currentHour);
   if (u.raining) {
     lines.push({ kind: 'rain', text: translate('caster.rainNow') });
   } else if (u.needed) {

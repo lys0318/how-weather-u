@@ -199,11 +199,14 @@ export function computeUmbrella(weather: WeatherInfo, currentHour: number): Umbr
     return { needed: true, raining: true, hoursUntil: 0, pop: 1 };
   }
   // 2) 향후 예보 스캔 — 1시간 간격(hourly) 우선, 없으면 3시간(forecast)
+  // 최소 12시간, 그리고 오늘 끝(23시)까지는 본다. 12시간만 보면 새벽에 열었을 때
+  // 저녁 비를 놓치고 '하루 종일 맑음'이라고만 하던 문제가 있었다 (04시 → 16시까지만 확인).
+  const horizon = Math.max(12, 23 - currentHour);
   const slots = (weather.hourly?.length ? weather.hourly : weather.forecast) ?? [];
   for (const slot of slots) {
     let h = slot.hour - currentHour;
     if (h < 0) h += 24;
-    if (h > 12) break; // 12시간 밖은 우산 알림 의미 없음 (슬롯은 시간순)
+    if (h > horizon) break; // 그 너머는 우산 알림 의미 없음 (슬롯은 시간순)
     const rainy = slot.condition === 'rain' || slot.condition === 'drizzle' || slot.condition === 'thunderstorm';
     if (rainy || slot.pop >= 0.3) {
       return { needed: true, raining: false, hoursUntil: h, pop: slot.pop };
@@ -234,35 +237,36 @@ export function maskIndex(weather: WeatherInfo): { level: number; reason: MaskRe
 // ── 옷차림 추천 (기상청 체감온도 기준, 8단계) ─────────────────
 export interface Outfit {
   emoji: string;
-  ko: { name: string; desc: string; items: string[] };
+  /** phrase: 문장 속에 넣을 때 쓰는 말 ('더움가'가 되지 않게 — '더운 날씨가') */
+  ko: { name: string; phrase: string; desc: string; items: string[] };
   en: { name: string; desc: string; items: string[] };
 }
 
 // 더운 쪽(0) → 추운 쪽(끝) 순. 각 구간 minTemp 이상이면 매칭.
 const OUTFIT_TABLE: { min: number; outfit: Outfit }[] = [
   { min: 28, outfit: { emoji: '🥵',
-    ko: { name: '무더위', desc: '가볍고 통풍 좋은 옷이 좋아요', items: ['민소매', '반팔', '반바지', '린넨'] },
+    ko: { name: '무더위', phrase: '무더위', desc: '가볍고 통풍 좋은 옷이 좋아요', items: ['민소매', '반팔', '반바지', '린넨'] },
     en: { name: 'Sweltering', desc: 'Light, breezy clothes are best', items: ['Tank top', 'Tee', 'Shorts', 'Linen'] } } },
   { min: 23, outfit: { emoji: '👕',
-    ko: { name: '더움', desc: '가볍게 입기 좋은 날이에요', items: ['반팔', '얇은 셔츠', '반바지', '면바지'] },
+    ko: { name: '더움', phrase: '더운 날씨', desc: '가볍게 입기 좋은 날이에요', items: ['반팔', '얇은 셔츠', '반바지', '면바지'] },
     en: { name: 'Warm', desc: 'A good day to dress light', items: ['Tee', 'Light shirt', 'Shorts', 'Chinos'] } } },
   { min: 20, outfit: { emoji: '🧣',
-    ko: { name: '따뜻', desc: '얇은 겉옷 하나면 충분해요', items: ['긴팔', '얇은 가디건', '면바지', '청바지'] },
+    ko: { name: '따뜻', phrase: '따뜻한 날씨', desc: '얇은 겉옷 하나면 충분해요', items: ['긴팔', '얇은 가디건', '면바지', '청바지'] },
     en: { name: 'Mild', desc: 'A light layer is enough', items: ['Long sleeve', 'Cardigan', 'Chinos', 'Jeans'] } } },
   { min: 17, outfit: { emoji: '🧶',
-    ko: { name: '선선', desc: '살짝 도톰하게 입어요', items: ['니트', '맨투맨', '가디건', '청바지'] },
+    ko: { name: '선선', phrase: '선선한 날씨', desc: '살짝 도톰하게 입어요', items: ['니트', '맨투맨', '가디건', '청바지'] },
     en: { name: 'Cool', desc: 'Go a little cozy', items: ['Knit', 'Sweatshirt', 'Cardigan', 'Jeans'] } } },
   { min: 12, outfit: { emoji: '🧥',
-    ko: { name: '쌀쌀', desc: '겉옷을 꼭 챙기세요', items: ['자켓', '야상', '후드', '청바지'] },
+    ko: { name: '쌀쌀', phrase: '쌀쌀한 날씨', desc: '겉옷을 꼭 챙기세요', items: ['자켓', '야상', '후드', '청바지'] },
     en: { name: 'Chilly', desc: 'Bring a jacket', items: ['Jacket', 'Field coat', 'Hoodie', 'Jeans'] } } },
   { min: 9, outfit: { emoji: '🧥',
-    ko: { name: '추움', desc: '두툼한 겉옷이 필요해요', items: ['코트', '트렌치', '니트', '청바지'] },
+    ko: { name: '추움', phrase: '추운 날씨', desc: '두툼한 겉옷이 필요해요', items: ['코트', '트렌치', '니트', '청바지'] },
     en: { name: 'Cold', desc: 'A warm coat is needed', items: ['Coat', 'Trench', 'Knit', 'Jeans'] } } },
   { min: 5, outfit: { emoji: '🧣',
-    ko: { name: '많이 추움', desc: '단단히 챙겨 입어요', items: ['두꺼운 코트', '히트텍', '목도리', '기모'] },
+    ko: { name: '많이 추움', phrase: '매서운 추위', desc: '단단히 챙겨 입어요', items: ['두꺼운 코트', '히트텍', '목도리', '기모'] },
     en: { name: 'Very cold', desc: 'Layer up well', items: ['Heavy coat', 'Thermal', 'Scarf', 'Fleece'] } } },
   { min: -100, outfit: { emoji: '🥶',
-    ko: { name: '한파', desc: '꽁꽁 싸매고 나가세요', items: ['패딩', '목도리', '장갑', '기모'] },
+    ko: { name: '한파', phrase: '한파', desc: '꽁꽁 싸매고 나가세요', items: ['패딩', '목도리', '장갑', '기모'] },
     en: { name: 'Freezing', desc: 'Bundle up tight', items: ['Padding', 'Scarf', 'Gloves', 'Fleece'] } } },
 ];
 
