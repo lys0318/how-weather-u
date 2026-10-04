@@ -113,6 +113,25 @@ cd android && ./gradlew clean bundleRelease
   `android/build.gradle`의 allprojects에 `maven { url 'https://repository.map.naver.com/archive/maven' }`,
   `AndroidManifest.xml`에 `<meta-data android:name="com.naver.maps.map.NCP_KEY_ID" android:value="qrrdxohhkv"/>`
   (NCP Maps Application의 Client ID. 패키지명 `com.howweatheryou.app`로 제한되는 공개 식별자)
+- **R8(난독화·최적화) 켜져 있음 — 1.8.6부터, android/에만 있음(gitignore)**: Play Console 'DEX 코드 최적화 기준점 미만(난독화 2%)' 경고 대응.
+  새로 클론하면 직접 넣어야 함:
+  `android/gradle.properties`에 `android.enableMinifyInReleaseBuilds=true`,
+  `android/app/proguard-rules.pro`에 아래 규칙 (빠지면 실제로 깨졌던 것들):
+  ```
+  -keep class com.howweatheryou.app.** { *; }                      # 위젯·WidgetBridge (manifest/RN이 이름으로 찾음)
+  -keepattributes SourceFile,LineNumberTable
+  -keep class expo.modules.adapters.react.apploader.** { *; }      # 지우면 백그라운드 위젯/알림 갱신 불가 (ClassNotFound)
+  -keepclassmembers class * implements java.io.Serializable {      # 지우면 expo 알림 예약 전부 실패 (NotSerializableException)
+      static final long serialVersionUID;
+      private static final java.io.ObjectStreamField[] serialPersistentFields;
+      private void writeObject(java.io.ObjectOutputStream);
+      private void readObject(java.io.ObjectInputStream);
+      java.lang.Object writeReplace();
+      java.lang.Object readResolve();
+  }
+  -keep class expo.modules.notifications.** { *; }                  # 기기에 직렬화 저장된 예약 알림을 업데이트 후에도 읽기 위해
+  ```
+  새 네이티브 라이브러리를 넣으면 R8 빌드로 에뮬레이터에서 알림 예약·발송, 날씨, 지도, 광고를 꼭 확인할 것.
 - **prebuild 주의**: android 폴더에 커스텀(AdMob meta-data, AD_ID 권한, 인텐트 필터) 있어서 `expo prebuild` 재실행 시 덮어쓰기 위험. 직접 수정 선호.
 
 ## 알려진 개선 여지 (출시 후 정리 권장)
