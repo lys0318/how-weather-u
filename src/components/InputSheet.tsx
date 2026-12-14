@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Pressable } from 'react-native';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 
 interface Props {
   visible: boolean;
@@ -34,6 +34,7 @@ export default function InputSheet({ visible, title, submitLabel, onClose, onSub
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(28,22,30,0.42)', justifyContent: 'flex-end' },
   sheet: {
+    ...WIDE,
     backgroundColor: COLORS.paper,
     borderTopLeftRadius: RADII.sheet,
     borderTopRightRadius: RADII.sheet,

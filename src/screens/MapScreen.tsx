@@ -15,7 +15,7 @@ import {
   crowdLevel, CROWD_COLOR, ymdFor, recommendPlaces, distanceLabel, MapPlace, DayKey, RegionGroup, RegionItem,
 } from '../services/tourMap';
 import { CONDITION_META } from '../constants/weather';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useI18n } from '../i18n';
 
 const FALLBACK = { latitude: 37.5665, longitude: 126.978 }; // 서울시청
@@ -464,6 +464,7 @@ const styles = StyleSheet.create({
 
   pickerBackdrop: { flex: 1, backgroundColor: 'rgba(43,38,32,0.35)', justifyContent: 'flex-end' },
   picker: {
+    ...WIDE,
     maxHeight: '78%', backgroundColor: COLORS.paper,
     borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet,
     paddingTop: 14, paddingHorizontal: 14,
@@ -509,7 +510,7 @@ const styles = StyleSheet.create({
   recMetaText: { fontFamily: FONTS.mono, fontSize: 11, color: COLORS.ink3 },
 
   sheet: {
-    position: 'absolute', left: 10, right: 10, bottom: 10,
+    position: 'absolute', left: 10, right: 10, bottom: 10, maxWidth: WIDE.maxWidth,
     backgroundColor: COLORS.card, borderRadius: RADII.card,
     borderWidth: 1, borderColor: COLORS.line,
     padding: 12,

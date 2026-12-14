@@ -26,15 +26,16 @@ export default function LifeIndex({ weather, currentHour }: Props) {
   const mask = maskIndex(weather);
 
   const umbrellaPct = Math.round(umbrella.pop * 100);
+  const k = umbrella.snow ? 's' : 'u'; // 눈/비 문구
   const umbrellaDesc = umbrella.raining
-    ? t('life.uNow')
+    ? t(`life.${k}Now`)
     : !umbrella.needed
       ? t('life.uNo')
       : umbrella.hoursUntil && umbrella.hoursUntil >= 1
         ? umbrellaPct > 0
-          ? t('life.uHpct', { hours: umbrella.hoursUntil, pct: umbrellaPct })
-          : t('life.uH', { hours: umbrella.hoursUntil })
-        : t('life.uSoon');
+          ? t(`life.${k}Hpct`, { hours: umbrella.hoursUntil, pct: umbrellaPct })
+          : t(`life.${k}H`, { hours: umbrella.hoursUntil })
+        : t(`life.${k}Soon`);
 
   const cards = [
     { icon: '👕', label: t('life.laundry'), desc: t(`life.l${cap(laundry.reason)}`), level: laundry.level },

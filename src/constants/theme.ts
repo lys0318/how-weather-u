@@ -56,3 +56,6 @@ export const RADII = {
   note: 20,
   sheet: 26,
 } as const;
+
+// 태블릿·폴더블처럼 넓은 화면에서 본문이 끝까지 늘어나지 않게 (배경은 꽉 채우고 본문만 가운데로)
+export const WIDE = { width: '100%', maxWidth: 640, alignSelf: 'center' } as const;

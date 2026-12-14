@@ -4,7 +4,7 @@ import {
   ScrollView, TextInput, ActivityIndicator, Alert,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useI18n } from '../i18n';
 import { getMyProfile, upsertMyProfile } from '../services/profile';
 import {
@@ -177,6 +177,7 @@ export default function ProfileEditor({ visible, onClose }: Props) {
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(28,22,30,0.42)', justifyContent: 'flex-end' },
   sheet: {
+    ...WIDE,
     backgroundColor: COLORS.paper,
     borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet,
     paddingHorizontal: 24, paddingTop: 12, paddingBottom: 30,

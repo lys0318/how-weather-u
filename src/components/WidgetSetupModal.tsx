@@ -11,7 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { WeatherInfo } from '../constants/weather';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useI18n } from '../i18n';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -179,6 +179,7 @@ export default function WidgetSetupModal({ visible, onClose, weather }: Props) {
 const styles = StyleSheet.create({
   bg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: {
+    ...WIDE,
     backgroundColor: COLORS.paper,
     borderTopLeftRadius: RADII.sheet,
     borderTopRightRadius: RADII.sheet,

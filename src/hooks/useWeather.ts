@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { AppState } from 'react-native';
 import { fetchWeather, isLocationPermissionError } from '../services/weather';
 import { WeatherInfo } from '../constants/weather';
 import { translate } from '../i18n';
@@ -48,6 +49,18 @@ export function useWeather(): UseWeatherResult {
       cancelled = true;
     };
   }, [trigger]);
+
+  // 앱이 메모리에 남은 채 다시 열리면 화면이 그대로라, 날씨도 새로 받아야 어제 날씨가 안 남는다.
+  // (10분 캐시라 자주 드나들어도 재호출 없음)
+  // 첫 성공 전에는 걸지 않는다 — 권한 창이 닫힐 때도 'active'가 와서 요청이 되풀이된다.
+  const loaded = weather !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchWeather().then(setWeather).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [loaded]);
 
   return { weather, loading, error, permissionDenied, refetch: () => setTrigger((t) => t + 1) };
 }

@@ -219,12 +219,19 @@ async function reconcileDailyExtremes(w: WeatherInfo, lat: number, lon: number):
   return { ...w, tempMax: hi, tempMin: lo };
 }
 
-export async function fetchWeather(forceRefresh = false): Promise<WeatherInfo> {
+let inFlight: Promise<WeatherInfo> | null = null;
+
+export async function fetchWeather(): Promise<WeatherInfo> {
   // 캐시 유효하면 바로 반환
-  if (!forceRefresh && weatherCache && Date.now() - weatherCache.fetchedAt < CACHE_TTL_MS) {
+  if (weatherCache && Date.now() - weatherCache.fetchedAt < CACHE_TTL_MS) {
     return weatherCache.data;
   }
+  // 탭 화면 여러 개가 동시에 부르므로(앱 복귀 시) 진행 중인 요청을 같이 쓴다
+  inFlight ??= loadWeather().finally(() => { inFlight = null; });
+  return inFlight;
+}
 
+async function loadWeather(): Promise<WeatherInfo> {
   const perm = await requestLocationPermission();
   if (!perm.granted) {
     // 지금까지 이 에러는 화면 문자열로만 소비되고 어디에도 보고되지 않아,

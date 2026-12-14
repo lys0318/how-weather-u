@@ -98,15 +98,16 @@ export function getConditionFromId(weatherId: number): WeatherCondition {
   return 'unknown';
 }
 
-export const CONDITION_META: Record<WeatherCondition, { ko: string; en: string; emoji: string }> = {
-  clear: { ko: '맑음', en: 'Clear', emoji: '☀️' },
-  clouds: { ko: '흐림', en: 'Cloudy', emoji: '☁️' },
-  rain: { ko: '비', en: 'Rain', emoji: '🌧️' },
-  drizzle: { ko: '이슬비', en: 'Drizzle', emoji: '🌦️' },
-  thunderstorm: { ko: '천둥번개', en: 'Thunderstorm', emoji: '⛈️' },
-  snow: { ko: '눈', en: 'Snow', emoji: '❄️' },
-  mist: { ko: '안개', en: 'Mist', emoji: '🌫️' },
-  unknown: { ko: '알 수 없음', en: 'Unknown', emoji: '🌡️' },
+// koAdj: '~ 날씨'처럼 문장 안에서 꾸미는 꼴
+export const CONDITION_META: Record<WeatherCondition, { ko: string; koAdj: string; en: string; emoji: string }> = {
+  clear: { ko: '맑음', koAdj: '맑은', en: 'Clear', emoji: '☀️' },
+  clouds: { ko: '흐림', koAdj: '흐린', en: 'Cloudy', emoji: '☁️' },
+  rain: { ko: '비', koAdj: '비 오는', en: 'Rain', emoji: '🌧️' },
+  drizzle: { ko: '이슬비', koAdj: '이슬비 내리는', en: 'Drizzle', emoji: '🌦️' },
+  thunderstorm: { ko: '천둥번개', koAdj: '천둥번개 치는', en: 'Thunderstorm', emoji: '⛈️' },
+  snow: { ko: '눈', koAdj: '눈 오는', en: 'Snow', emoji: '❄️' },
+  mist: { ko: '안개', koAdj: '안개 낀', en: 'Mist', emoji: '🌫️' },
+  unknown: { ko: '알 수 없음', koAdj: '알 수 없는', en: 'Unknown', emoji: '🌡️' },
 };
 
 export function getTimeOfDay(hour: number): TimeOfDay {
@@ -187,16 +188,22 @@ export function airQualityGrade(pm10?: number, pm25?: number): Graded | null {
 
 export interface UmbrellaInfo {
   needed: boolean;
-  raining: boolean;       // 지금 비가 오는 중
+  raining: boolean;       // 지금 비(snow면 눈)가 오는 중
+  snow: boolean;          // 비가 아니라 눈
   hoursUntil: number | null; // 비까지 남은 시간 (0=곧, null=불필요)
   pop: number;            // 해당 시점 강수 확률 0~1
 }
 
-/** 우산 필요 여부 — 지금 비/향후 12시간 예보 기반 (hourly 1h 우선, forecast 폴백) */
+/** 비가 아니라 눈으로 안내할 시간대 — 눈 예보거나, 영하인데 강수확률만 있는 경우 */
+export function isSnowSlot(s: { condition: WeatherCondition; temp: number }): boolean {
+  return s.condition === 'snow' || (s.temp <= 0 && !['rain', 'drizzle', 'thunderstorm'].includes(s.condition));
+}
+
+/** 우산 필요 여부 — 지금 비·눈/향후 12시간 예보 기반 (hourly 1h 우선, forecast 폴백) */
 export function computeUmbrella(weather: WeatherInfo, currentHour: number): UmbrellaInfo {
-  // 1) 지금 비가 오는 중
-  if (['rain', 'drizzle', 'thunderstorm'].includes(weather.condition)) {
-    return { needed: true, raining: true, hoursUntil: 0, pop: 1 };
+  // 1) 지금 비·눈이 오는 중
+  if (['rain', 'drizzle', 'thunderstorm', 'snow'].includes(weather.condition)) {
+    return { needed: true, raining: true, snow: weather.condition === 'snow', hoursUntil: 0, pop: 1 };
   }
   // 2) 향후 예보 스캔 — 1시간 간격(hourly) 우선, 없으면 3시간(forecast)
   // 최소 12시간, 그리고 오늘 끝(23시)까지는 본다. 12시간만 보면 새벽에 열었을 때
@@ -207,12 +214,12 @@ export function computeUmbrella(weather: WeatherInfo, currentHour: number): Umbr
     let h = slot.hour - currentHour;
     if (h < 0) h += 24;
     if (h > horizon) break; // 그 너머는 우산 알림 의미 없음 (슬롯은 시간순)
-    const rainy = slot.condition === 'rain' || slot.condition === 'drizzle' || slot.condition === 'thunderstorm';
-    if (rainy || slot.pop >= 0.3) {
-      return { needed: true, raining: false, hoursUntil: h, pop: slot.pop };
+    const wet = ['rain', 'drizzle', 'thunderstorm', 'snow'].includes(slot.condition);
+    if (wet || slot.pop >= 0.3) {
+      return { needed: true, raining: false, snow: isSnowSlot(slot), hoursUntil: h, pop: slot.pop };
     }
   }
-  return { needed: false, raining: false, hoursUntil: null, pop: 0 };
+  return { needed: false, raining: false, snow: false, hoursUntil: null, pop: 0 };
 }
 
 /** 빨래 지수 0~2 (0=좋음, 1=보통, 2=나쁨). reason = i18n 키(life.l*) */
@@ -263,11 +270,11 @@ const OUTFIT_TABLE: { min: number; outfit: Outfit }[] = [
     ko: { name: '추움', phrase: '추운 날씨', desc: '두툼한 겉옷이 필요해요', items: ['코트', '트렌치', '니트', '청바지'] },
     en: { name: 'Cold', desc: 'A warm coat is needed', items: ['Coat', 'Trench', 'Knit', 'Jeans'] } } },
   { min: 5, outfit: { emoji: '🧣',
-    ko: { name: '많이 추움', phrase: '매서운 추위', desc: '단단히 챙겨 입어요', items: ['두꺼운 코트', '히트텍', '목도리', '기모'] },
+    ko: { name: '꽤 추움', phrase: '꽤 추운 날씨', desc: '단단히 챙겨 입어요', items: ['두꺼운 코트', '히트텍', '목도리', '기모'] },
     en: { name: 'Very cold', desc: 'Layer up well', items: ['Heavy coat', 'Thermal', 'Scarf', 'Fleece'] } } },
   { min: -100, outfit: { emoji: '🥶',
-    ko: { name: '한파', phrase: '한파', desc: '꽁꽁 싸매고 나가세요', items: ['패딩', '목도리', '장갑', '기모'] },
-    en: { name: 'Freezing', desc: 'Bundle up tight', items: ['Padding', 'Scarf', 'Gloves', 'Fleece'] } } },
+    ko: { name: '매우 추움', phrase: '매서운 추위', desc: '꽁꽁 싸매고 나가세요', items: ['패딩', '목도리', '장갑', '기모'] },
+    en: { name: 'Freezing', desc: 'Bundle up tight', items: ['Puffer', 'Scarf', 'Gloves', 'Fleece'] } } },
 ];
 
 /** 체감/기온(℃) → 옷차림 추천 */

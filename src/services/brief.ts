@@ -11,6 +11,7 @@ import {
   collectAlerts,
   findTomorrow,
   tomorrowSlots,
+  isSnowSlot,
 } from '../constants/weather';
 import { translate, getCurrentLang } from '../i18n';
 
@@ -50,8 +51,9 @@ export function buildDailySummary(weather: WeatherInfo, currentHour: number): Br
 
   // 2) 비 — 우산 판정은 기존 computeUmbrella 재사용(홈 배너와 동일 임계).
   const u = computeUmbrella(weather, currentHour);
+  const wet = u.snow ? 'snow' : 'rain';
   if (u.raining) {
-    lines.push({ kind: 'rain', text: translate('brief.rainNow') });
+    lines.push({ kind: 'rain', text: translate(`brief.${wet}Now`) });
   } else if (u.needed) {
     const pct = Math.round(u.pop * 100);
     const h = u.hoursUntil ?? 0;
@@ -61,13 +63,13 @@ export function buildDailySummary(weather: WeatherInfo, currentHour: number): Br
       lines.push({
         kind: 'rain',
         text: pct > 0
-          ? translate('brief.rainFrom', { hour: absHour, pct })
-          : translate('brief.rainFromNoPct', { hour: absHour }),
+          ? translate(`brief.${wet}From`, { hour: absHour, pct })
+          : translate(`brief.${wet}FromNoPct`, { hour: absHour }),
       });
     } else {
       lines.push({
         kind: 'rain',
-        text: pct > 0 ? translate('brief.rainSoon', { pct }) : translate('brief.rainSoonNoPct'),
+        text: pct > 0 ? translate(`brief.${wet}Soon`, { pct }) : translate(`brief.${wet}SoonNoPct`),
       });
     }
   }
@@ -107,16 +109,17 @@ export function buildCasterBrief(weather: WeatherInfo, currentHour: number): Cas
   if (slots.length > 0) {
     const parts = slots.map((s, i) => {
       const o = outfitFor(s.temp);
-      const mood = en ? o.en.name : o.ko.phrase; // '{mood}가' — 이름('더움')을 그대로 넣으면 '더움가'가 된다
+      const mood = en ? o.en.name.toLowerCase() : o.ko.phrase; // '{mood}가' — 이름('더움')을 그대로 넣으면 '더움가'가 된다
       // 마지막 조각만 문장을 맺는 어미를 쓴다
       const last = i === slots.length - 1;
-      return translate(`caster.part${cap(s.key)}${last ? 'End' : ''}`, {
+      const text = translate(`caster.part${cap(s.key)}${last ? 'End' : ''}`, {
         hour: s.hour,
         temp: s.temp,
         mood,
       });
+      return en && last && i > 0 ? `and ${text}` : text;
     });
-    lines.push({ kind: 'temp', text: parts.join(' ') });
+    lines.push({ kind: 'temp', text: cap(parts.join(' ')) });
   } else {
     lines.push({
       kind: 'temp',
@@ -156,27 +159,28 @@ export function buildCasterBrief(weather: WeatherInfo, currentHour: number): Cas
   const dom = dominantCondition(weather, currentHour);
   const meta = CONDITION_META[dom.condition];
   const u = computeUmbrella(weather, currentHour);
+  const wet = u.snow ? 'snow' : 'rain';
   // 70% 이상이면 "하루 종일", 아니면 "대체로".
   // 단, 비가 예보돼 있는데 "하루 종일 맑음"이라고 하면 틀린 말이 되니 "대체로"로 낮춘다.
-  const allDay = dom.ratio >= 0.7 && (RAINY.includes(dom.condition) || !u.needed);
+  const allDay = dom.ratio >= 0.7 && ([...RAINY, 'snow'].includes(dom.condition) || !u.needed);
   lines.push({
     kind: 'sky',
-    text: translate(allDay ? 'caster.skyAllDay' : 'caster.skyMostly', {
-      sky: en ? meta.en.toLowerCase() : meta.ko,
-    }),
+    text: cap(translate(allDay ? 'caster.skyAllDay' : 'caster.skyMostly', {
+      sky: en ? meta.en.toLowerCase() : meta.koAdj,
+    })),
   });
 
   // 3) 비 — 시각을 명시
   if (u.raining) {
-    lines.push({ kind: 'rain', text: translate('caster.rainNow') });
+    lines.push({ kind: 'rain', text: translate(`caster.${wet}Now`) });
   } else if (u.needed) {
     const pct = Math.round(u.pop * 100);
     const h = u.hoursUntil ?? 0;
     const absHour = currentHour + h;
     if (h >= 1 && absHour <= 23) {
-      lines.push({ kind: 'rain', text: translate('caster.rainFrom', { hour: absHour, pct }) });
+      lines.push({ kind: 'rain', text: translate(`caster.${wet}From`, { hour: absHour, pct }) });
     } else {
-      lines.push({ kind: 'rain', text: translate('caster.rainSoon', { pct }) });
+      lines.push({ kind: 'rain', text: translate(`caster.${wet}Soon`, { pct }) });
     }
   }
 
@@ -245,12 +249,12 @@ export function buildTomorrowBrief(weather: WeatherInfo, now: Date): CasterLine[
     sky = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0] as typeof sky;
   }
   const meta = CONDITION_META[sky];
-  lines.push({ kind: 'sky', text: translate('tomorrow.sky', { sky: en ? meta.en.toLowerCase() : meta.ko, emoji: meta.emoji }) });
+  lines.push({ kind: 'sky', text: translate('tomorrow.sky', { sky: en ? meta.en.toLowerCase() : meta.koAdj, emoji: meta.emoji }) });
 
   // 3) 챙길 것 — 비 시각을 알면 시각까지, 아니면 하루 최대 강수확률
   // 눈이 끼면 강수확률이 높아도 "비"가 아니라 눈 안내
   const rainSlot = slots.find((s) => RAINY.includes(s.condition) || s.pop >= 0.3);
-  if (day.condition === 'snow' || slots.some((s) => s.condition === 'snow')) {
+  if (day.condition === 'snow' || slots.some((s) => s.condition === 'snow') || (rainSlot && isSnowSlot(rainSlot))) {
     lines.push({ kind: 'rain', text: translate('tomorrow.snow') });
   } else if (rainSlot) {
     lines.push({ kind: 'rain', text: translate('tomorrow.rainFrom', { hour: rainSlot.hour, pct: Math.round(rainSlot.pop * 100) }) });

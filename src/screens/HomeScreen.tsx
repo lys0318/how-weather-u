@@ -57,7 +57,7 @@ import { refreshNotificationsIfNeeded } from '../services/notification';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { ShareableCard } from '../components/ShareableCard';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import SkyBackground, { getSkyKind, getPaperTint } from '../components/SkyBackground';
 import WeatherAnimation from '../components/WeatherAnimation';
 import { useFocusEffect } from '@react-navigation/native';
@@ -743,7 +743,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 26,
     overflow: 'hidden',
   },
-  topBar: { gap: 4 },
+  topBar: { ...WIDE, gap: 4 },
   heroDate: {
     fontFamily: FONTS.serifKoBold,
     fontSize: 18,
@@ -756,7 +756,7 @@ const styles = StyleSheet.create({
     color: COLORS.skyText3,
     letterSpacing: 0.4,
   },
-  wx: { alignItems: 'center', marginTop: 22 },
+  wx: { ...WIDE, alignItems: 'center', marginTop: 22 },
   wxStamp: { fontSize: 40, lineHeight: 46 },
   wxTemp: {
     fontFamily: FONTS.serifEnLight,
@@ -825,7 +825,7 @@ const styles = StyleSheet.create({
   },
 
   // BODY
-  body: { paddingHorizontal: 26, paddingTop: 4 },
+  body: { ...WIDE, maxWidth: WIDE.maxWidth + 52, paddingHorizontal: 26, paddingTop: 4 }, // +52 = 좌우 여백, 위쪽 지표 칸과 폭을 맞춤
 
   briefSection: { marginBottom: 14 },
   guestBanner: {
@@ -1109,6 +1109,7 @@ const styles = StyleSheet.create({
   // 모달
   modalOverlay: { flex: 1, backgroundColor: 'rgba(28,22,30,0.42)', justifyContent: 'flex-end' },
   modalSheet: {
+    ...WIDE,
     backgroundColor: COLORS.paper,
     borderTopLeftRadius: RADII.sheet,
     borderTopRightRadius: RADII.sheet,
@@ -1169,7 +1170,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 38,
   },
-  fullLetterWrap: { flex: 1, justifyContent: 'center' },
+  fullLetterWrap: { ...WIDE, flex: 1, justifyContent: 'center' },
   fullLetterSheet: {
     maxHeight: '88%',
     backgroundColor: '#FFFDF7',

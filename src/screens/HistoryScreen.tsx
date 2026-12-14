@@ -33,7 +33,7 @@ import { useAuth } from '../contexts/AuthContext';
 import GuestSignInButtons from '../components/GuestSignInButtons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useWeather } from '../hooks/useWeather';
 import { getSkyKind, getPaperTint } from '../components/SkyBackground';
 
@@ -185,6 +185,7 @@ export default function HistoryScreen() {
         pointerEvents="none"
       />
 
+      <View style={styles.column}>
       {/* 헤더 */}
       <View style={styles.header}>
         <Text style={styles.heading}>{t('history.title')}</Text>
@@ -244,6 +245,7 @@ export default function HistoryScreen() {
           )}
         />
       )}
+      </View>
 
       {/* 공유용 카드 (캡처용 invisible 렌더링) */}
       {shareMsg && (
@@ -429,6 +431,7 @@ function formatDate(iso: string): string {
 // ── 스타일 ──────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.paper },
+  column: { ...WIDE, flex: 1 },
   crown: { position: 'absolute', top: 0, left: 0, right: 0, height: 150 },
   center: {
     flex: 1,

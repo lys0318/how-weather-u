@@ -37,7 +37,7 @@ import { useI18n } from '../i18n';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useWeather } from '../hooks/useWeather';
 import { getSkyKind, getPaperTint } from '../components/SkyBackground';
 import ProfileEditor from '../components/ProfileEditor';
@@ -554,7 +554,7 @@ export default function SettingsScreen() {
       {/* 앱 정보 */}
       <View style={styles.appInfo}>
         <Text style={styles.appName}>하우웨더유</Text>
-        <Text style={styles.appVersion}>v1.8.7</Text>
+        <Text style={styles.appVersion}>v1.8.8</Text>
       </View>
       </ScrollView>
       <ProfileEditor visible={profileOpen} onClose={() => setProfileOpen(false)} />
@@ -568,7 +568,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.paper },
   crown: { position: 'absolute', top: 0, left: 0, right: 0, height: 150 },
   scroll: { flex: 1, backgroundColor: 'transparent' },
-  container: { padding: 26, paddingTop: 60, paddingBottom: 40 },
+  container: { ...WIDE, padding: 26, paddingTop: 60, paddingBottom: 40 },
   heading: { fontFamily: FONTS.serifKoBold, fontSize: 27, color: COLORS.ink, marginBottom: 22 },
   section: {
     backgroundColor: COLORS.card,

@@ -7,9 +7,10 @@
 
 - **클라이언트**: React Native + Expo SDK 54 + TypeScript (New Architecture — 1.7.0부터. `app.json`과 `android/gradle.properties`의 `newArchEnabled` 두 곳이 같아야 함. 커스텀 네이티브 모듈 `WidgetBridge`는 레거시 방식이라 interop 레이어로 동작)
 - **백엔드**: Supabase (Auth + PostgreSQL + Edge Functions) — project ref `uxjpsnkecvztwlcbwwuq`
-- **AI**: Anthropic Claude API (메시지/활동/음식 전부 Sonnet, 프롬프트 캐싱 사용)
+- **AI**: Anthropic Claude API (메시지=Sonnet 5.5, 활동/음식/운세=Haiku 5.5, 프롬프트 캐싱). `temperature`를 보내면 400, 응답 첫 블록이 `thinking`일 수 있음 → `_shared/claude.ts`가 처리
 - **날씨**: 한국 = 기상청(KMA) 단기예보 API, 해외 = OpenWeatherMap (자동 폴백)
-- **광고**: react-native-google-mobile-ads v15 (전면 + 보상형, 실제 광고 — v20부터)
+- **광고**: react-native-google-mobile-ads v15 (전면 + 배너·네이티브, 실제 광고 — v20부터)
+- **구독**: RevenueCat (`PremiumContext` — 구독자는 광고 없음)
 - **모니터링**: Sentry
 - **자동 업데이트**: expo-in-app-updates (강제 업데이트)
 - **배포**: Google Play Console (비공개 테스트 14일 완료 → 프로덕션 출시 진행)
@@ -19,19 +20,21 @@
 ```
 src/
 ├── screens/          화면 컴포넌트
-│   ├── HomeScreen.tsx        메인 (날씨/메시지/활동/음식/광고) ★가장 큼
+│   ├── HomeScreen.tsx        메인 (날씨/브리핑/메시지/오늘 가기 좋은 곳) ★가장 큼
+│   ├── MapScreen.tsx         날씨 맵 (네이버 지도)
+│   ├── MessagingScreen.tsx   활동/음식/운세 추천
 │   ├── HistoryScreen.tsx     메시지 기록 + 북마크 (로컬 7일 + 클라우드)
 │   ├── SettingsScreen.tsx    알림 토글/피드백/로그아웃/탈퇴
-│   ├── LoginScreen.tsx       구글 로그인
+│   ├── LoginScreen.tsx       카카오/구글 로그인 + 게스트
 │   └── PermissionSetupScreen.tsx  위치/알림 권한 온보딩
-├── hooks/            useMessage / useActivity / useFood / useWeather
+├── hooks/            useMessage / useActivity / useFood / useFortune / useWeather / useGenerationGate
 ├── services/         비즈니스 로직
 │   ├── weather.ts            날씨 진입점 (KMA 우선 → OpenWeather 폴백)
 │   ├── kma.ts                기상청 API (격자 변환 + 실황/예보 파싱)
 │   ├── message/activity/food.ts   Edge Function 호출 래퍼
 │   ├── backend.ts            Edge Function 공통 fetch + LimitExceededError
-│   ├── usage.ts              사용량 조회 + 광고 보상 충전
-│   ├── ads.ts                AdMob 전면/보상형 (graceful degrade)
+│   ├── usage.ts              오늘 사용량 조회
+│   ├── ads.ts                AdMob 전면광고 (graceful degrade)
 │   ├── inAppUpdate.ts        강제 업데이트
 │   ├── notification.ts       OS 예약 알림 (스케줄 락 포함)
 │   └── bookmarks.ts          북마크 클라우드 동기화
@@ -45,29 +48,27 @@ src/
 supabase/functions/    Edge Functions (Deno)
 ├── _shared/
 │   ├── claude.ts             Claude 호출 (MODEL=sonnet, MODEL_HAIKU 옵션)
-│   ├── limit.ts              일일 한도(3회) + 광고 보상 + KST 자정 계산
+│   ├── limit.ts              남용 상한(ABUSE_CAP=50/일) + 사용 기록 + KST 자정 계산
 │   └── cors.ts
-├── generate-message/activity/food/   AI 생성 (전부 Sonnet)
+├── generate-message/activity/food/fortune/   AI 생성 (message만 Sonnet, 나머지 Haiku)
+├── kma-proxy/                기상청 API 대리 호출 (키는 서버에만)
 ├── get-usage/                오늘 사용량 조회 (기록 추가 X)
-├── redeem-ad-credit/         보상형 광고 시청 → +1 충전
 └── delete-account/           계정 영구 삭제
 └── tour-map/                 날씨 맵 (관광공사 장소·집중률 + 서울 실시간 + 격자 날씨, DB 캐시)
 ```
 
 ## 핵심 동작 규칙
 
-### 일일 한도 & 광고
-- 기본 한도: **하루 3회** (메시지+활동+음식 합산), KST 자정 기준
-- 실효 한도 = 3 + 오늘 본 보상형 광고 수 (`ad_rewards` 테이블)
-- **한도 이내**: 하루 첫 생성 1회만 무료(전체 통틀어), 2·3회차는 전면 광고 후 생성
-- **한도 초과**: 생성 클릭 → 안내 Alert, 하단 "광고 보고 1회 충전하기"(보상형)로 충전
-- **"충전하기" 버튼**: 보상형 광고 → +1 충전만, 다음 생성은 광고 생략(자유 선택)
+### 생성 횟수 & 광고
+- 하루 횟수 제한 없음. 스크립트 남용 방지용 상한만 있음 (`limit.ts`의 `ABUSE_CAP = 50`, KST 자정 기준)
+- `useGenerationGate.ts`: 하루 첫 생성(메시지+활동+음식+운세 통틀어)은 광고 없이, 그다음부터는 전면 광고 후 생성. 구독자는 항상 광고 없음
 - 광고 ID: `ads.ts`의 `USE_TEST_ADS = false` (실제 광고). 앱 ID `ca-app-pub-8051681065734198~5789260751` (manifest+app.json). 개발 테스트 시 임시 true로.
 
 ### 날씨
 - `weather.ts.fetchWeather()`가 진입점. 한국(`isInKorea`)이면 기상청, 아니면 OpenWeather
 - 최저/최고 기온 = 향후 24시간 예보 범위 (밤에도 의미 있게)
-- 10분 인메모리 캐시
+- 10분 인메모리 캐시. 앱이 앞으로 돌아오면 `useWeather`가 다시 읽는다 (메모리에 살아 있던 앱이 어제 날씨를 보여주던 문제)
+- 눈/비 안내 구분은 `isSnowSlot` (눈 예보, 또는 영하인데 강수확률만 있는 경우)
 
 ### 날씨 맵
 - `tour-map` 한 함수가 원본 API(관광공사·기상청·서울 도시데이터)를 모두 부르고 DB에 캐시. 앱은 이 함수만 호출
@@ -76,7 +77,7 @@ supabase/functions/    Edge Functions (Deno)
 - 실사용 측정: `app_event`(open/map, KST 하루 1행). AI 생성만 보려면 `usage_log`
 
 ### 알림
-- OS AlarmManager 기반 Date 트리거 48개 예약 (`scheduleUpcomingNotifications`)
+- 고른 시간대(아침 7:00·점심 12:30·저녁 19:00)마다 DAILY 트리거 1개씩 예약 (`scheduleSlotNotifications`), 날씨가 갱신되면 본문을 바꿔 다시 예약
 - 동시 호출 방지 락(`schedulingLock`)으로 중복 알림 버그 방지
 - `notificationsEnabled` 플래그 false면 자동 재예약 안 함
 
@@ -132,15 +133,21 @@ cd android && ./gradlew clean bundleRelease
   -keep class expo.modules.notifications.** { *; }                  # 기기에 직렬화 저장된 예약 알림을 업데이트 후에도 읽기 위해
   ```
   새 네이티브 라이브러리를 넣으면 R8 빌드로 에뮬레이터에서 알림 예약·발송, 날씨, 지도, 광고를 꼭 확인할 것.
+- **화면 방향·상태바 설정도 android/에만 있음(gitignore) — 1.8.8부터**: Play Console '대형 화면 방향 제한 삭제'·'지원 중단된 더 넓은 화면 API' 권장 대응.
+  새로 클론하면 `AndroidManifest.xml`의 MainActivity에서 `android:screenOrientation`을 빼고 configChanges에 `smallestScreenSize`를 넣고,
+  `styles.xml`의 `android:statusBarColor`를 지우고, `MainActivity.kt`의 `onCreate`/`onConfigurationChanged`에서
+  `smallestScreenWidthDp < 600`일 때만 `requestedOrientation = SCREEN_ORIENTATION_PORTRAIT`(아니면 `UNSPECIFIED`)로 둔다.
+  본문 폭은 `theme.ts`의 `WIDE`로 제한 — 새 화면을 만들면 본문 컨테이너에 같이 넣을 것.
+- **`npm audit fix` 금지**: `react-native` 안에 다른 버전(0.89)의 react-native를 하나 더 설치함 (2026-12 확인). 패치는 `npx expo install --fix`로만.
 - **prebuild 주의**: android 폴더에 커스텀(AdMob meta-data, AD_ID 권한, 인텐트 필터) 있어서 `expo prebuild` 재실행 시 덮어쓰기 위험. 직접 수정 선호.
 
 ## 알려진 개선 여지 (출시 후 정리 권장)
 
 - 중복: `useActivity`≈`useFood`, `activity.ts`≈`food.ts` → 제네릭 팩토리로 통합 가능
-- `HomeScreen.tsx`(1039줄) → 광고/공유/날씨 로직 분리
+- `HomeScreen.tsx`(1200줄대) → 공유/모달 분리
 - ESLint v9 flat config 마이그레이션 (현재 lint 미작동)
 - 구글 로그인 → 네이티브 `@react-native-google-signin`으로 UX 개선
-- AI 비용: 사용자 1000명+ 시 Gemini 2.5 Flash 비교 검토 (Sonnet 대비 ~1/23)
+- 네이버 지도 라이브러리 크래시(`getChildAt` IndexOutOfBounds): Play 테스트 로봇에서만 2회, 최신 2.11.1에도 같은 코드라 업데이트로 해결 안 됨
 
 ## 보안 (절대 클라이언트 노출 금지)
 

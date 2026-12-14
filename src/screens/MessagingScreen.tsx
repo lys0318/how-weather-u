@@ -13,7 +13,7 @@ import { runWithGate } from '../hooks/useGenerationGate';
 import { Preference, PREFERENCE_KO, PREFERENCE_EN, PREFERENCE_EMOJI } from '../constants/weather';
 import AppBanner from '../components/AppBanner';
 import NativeAdCard from '../components/NativeAdCard';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useI18n } from '../i18n';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium } from '../contexts/PremiumContext';
@@ -333,7 +333,7 @@ export default function MessagingScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.paper },
-  container: { paddingHorizontal: 20, paddingTop: 56, paddingBottom: 80 },
+  container: { ...WIDE, paddingHorizontal: 20, paddingTop: 56, paddingBottom: 80 },
   title: {
     fontFamily: FONTS.serifKo,
     fontSize: 24,
@@ -391,6 +391,7 @@ const styles = StyleSheet.create({
   // 모달
   modalOverlay: { flex: 1, backgroundColor: 'rgba(28,22,30,0.42)', justifyContent: 'flex-end' },
   modalSheet: {
+    ...WIDE,
     backgroundColor: COLORS.paper,
     borderTopLeftRadius: RADII.sheet,
     borderTopRightRadius: RADII.sheet,

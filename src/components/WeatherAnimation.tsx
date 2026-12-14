@@ -2,13 +2,15 @@ import React, { useEffect, useRef, useMemo } from 'react';
 import { View, Animated, StyleSheet, Dimensions } from 'react-native';
 import { WeatherCondition } from '../constants/weather';
 
-const { width, height } = Dimensions.get('window');
+// 화면 크기는 회전·폴드·분할로 바뀌므로 그때그때 읽고, 위치는 %로 준다
+const screenH = () => Dimensions.get('window').height;
+const randomPct = () => `${Math.random() * 100}%` as const;
 const PARTICLE_COUNT = 40;
 
 // ── 빗방울 ────────────────────────────────────────────────
 function RainDrop({ index }: { index: number }) {
   const y = useRef(new Animated.Value(-30)).current;
-  const x = useMemo(() => Math.random() * width, []);
+  const x = useMemo(randomPct, []);
   const duration = useMemo(() => 700 + Math.random() * 400, []);
   const delay = useMemo(() => Math.random() * 1500, []);
   const opacity = useMemo(() => 0.3 + Math.random() * 0.4, []);
@@ -18,7 +20,7 @@ function RainDrop({ index }: { index: number }) {
     const animate = () => {
       y.setValue(-30);
       Animated.timing(y, {
-        toValue: height + 30,
+        toValue: screenH() + 30,
         duration,
         delay: index === 0 ? delay : 0,
         useNativeDriver: true,
@@ -47,7 +49,7 @@ function RainDrop({ index }: { index: number }) {
 function Snowflake({ index }: { index: number }) {
   const y = useRef(new Animated.Value(-20)).current;
   const sway = useRef(new Animated.Value(0)).current;
-  const x = useMemo(() => Math.random() * width, []);
+  const x = useMemo(randomPct, []);
   const size = useMemo(() => 4 + Math.random() * 6, []);
   const duration = useMemo(() => 3000 + Math.random() * 2000, []);
   const delay = useMemo(() => Math.random() * 3000, []);
@@ -57,7 +59,7 @@ function Snowflake({ index }: { index: number }) {
     const animateFall = () => {
       y.setValue(-20);
       Animated.timing(y, {
-        toValue: height + 20,
+        toValue: screenH() + 20,
         duration,
         delay: index === 0 ? delay : 0,
         useNativeDriver: true,
@@ -98,8 +100,8 @@ function Snowflake({ index }: { index: number }) {
 // ── 안개 입자 ─────────────────────────────────────────────
 function MistParticle({ index }: { index: number }) {
   const opacity = useRef(new Animated.Value(0)).current;
-  const x = useMemo(() => Math.random() * width, []);
-  const y = useMemo(() => Math.random() * height, []);
+  const x = useMemo(randomPct, []);
+  const y = useMemo(randomPct, []);
   const size = useMemo(() => 80 + Math.random() * 120, []);
   const delay = useMemo(() => Math.random() * 3000, []);
 
@@ -118,7 +120,7 @@ function MistParticle({ index }: { index: number }) {
     <Animated.View
       style={[
         styles.mist,
-        { left: x - size / 2, top: y - size / 2, width: size, height: size, opacity },
+        { left: x, top: y, marginLeft: -size / 2, marginTop: -size / 2, width: size, height: size, opacity },
       ]}
     />
   );

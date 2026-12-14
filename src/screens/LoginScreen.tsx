@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../i18n';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import SkyBackground, { getPaperTint } from '../components/SkyBackground';
 
 export default function LoginScreen() {
@@ -145,6 +145,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.paper },
   skyWrap: { position: 'absolute', top: 0, left: 0, right: 0, height: '58%' },
   content: {
+    ...WIDE,
     flex: 1,
     paddingHorizontal: 30,
     paddingTop: 84,

@@ -11,7 +11,7 @@ import { requestLocationPermission } from '../services/weather';
 import { requestNotificationPermission, scheduleSlotNotifications } from '../services/notification';
 import { setHasOnboarded, isNotificationsEnabledSet, setNotificationsEnabled, getNotifSlots } from '../utils/storage';
 import { useI18n } from '../i18n';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import SkyBackground, { getPaperTint } from '../components/SkyBackground';
 
 interface Props {
@@ -113,6 +113,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.paper },
   skyWrap: { position: 'absolute', top: 0, left: 0, right: 0, height: '42%' },
   container: {
+    ...WIDE,
     flex: 1,
     paddingHorizontal: 28,
     paddingTop: 64,
