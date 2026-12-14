@@ -111,7 +111,7 @@
   <header>
     <h1>How Weather You · Privacy Policy</h1>
     <div class="subtitle">하우웨더유 개인정보처리방침</div>
-    <div class="meta">Effective: May 19, 2026 · Last updated: December 15, 2026 (switched to approximate location, listed more location recipients and Kakao sign-in)</div>
+    <div class="meta">Effective: May 19, 2026 · Last updated: December 15, 2026 (switched to approximate location, listed more location recipients and Kakao sign-in, corrected where bookmarks are stored and what is sent to the AI)</div>
     <div class="langlink"><a href="./privacy-policy.html">한국어로 보기 →</a></div>
   </header>
 
@@ -152,12 +152,22 @@
       </tr>
       <tr>
         <td>Local data</td>
-        <td>Generated messages, bookmarks (stored only on your device)</td>
+        <td>Generated messages (stored only on your device; for bookmarked messages, see below)</td>
         <td>Saved automatically by the App</td>
       </tr>
       <tr>
+        <td>Bookmarks (optional)</td>
+        <td>The text, creation time, and weather of messages you bookmark (stored on your device and our server)</td>
+        <td>Saved when you bookmark</td>
+      </tr>
+      <tr>
+        <td>Mood and situation (optional)</td>
+        <td>The mood and situation you type when creating a message (used only to generate the message, not stored on our server)</td>
+        <td>Entered in the App</td>
+      </tr>
+      <tr>
         <td>Profile (optional)</td>
-        <td>Nickname, age range, occupation, interests, current concerns (when signed in, for message personalization · entirely optional)</td>
+        <td>Nickname, age range, occupation, interests, current concerns, zodiac animal, star sign (when signed in, for message and fortune personalization · entirely optional)</td>
         <td>Entered in the App</td>
       </tr>
       <tr>
@@ -187,13 +197,13 @@
     <tbody>
       <tr>
         <td>Supabase Inc.</td>
-        <td>Account info, usage records, app activity records, forecast game records, latitude/longitude (to process nearby place requests, not stored)</td>
+        <td>Account info, usage records, app activity records, forecast game records, bookmarks, profile, latitude/longitude (to process nearby place requests, not stored)</td>
         <td>Authentication, database, backend function hosting</td>
       </tr>
       <tr>
         <td>Anthropic, PBC (Claude API)</td>
-        <td>Weather conditions, time of day (no personally identifying info)</td>
-        <td>Generating messages, activity/food suggestions</td>
+        <td>Weather conditions, time of day, the mood and situation you type, and the profile items you filled in (nickname, age range, occupation, interests, current concerns, zodiac animal, star sign). Account info such as your email and your location are not sent</td>
+        <td>Generating messages, activity/food suggestions, and fortunes</td>
       </tr>
       <tr>
         <td>Korea Meteorological Administration</td>
@@ -267,6 +277,7 @@
     <li><strong>Subscription data</strong>: Kept only if you subscribed; data held by the App and RevenueCat is deleted when you delete your account. However, <em>Google Play's payment and transaction records are retained separately by Google as required by applicable law</em> and cannot be deleted from the App.</li>
     <li><strong>Forecast game records (forecast_guess)</strong>: Kept only if you play; deleted immediately together with your account when you delete it. The grid cell used for scoring is <em>deleted as soon as the result is in</em> (usually the next evening, within 3 days at the latest).</li>
     <li><strong>Location</strong>: Not stored (used once at request time, then immediately discarded). If you play the forecast game, a grid cell of about 5 km is kept only until scoring, as described above.</li>
+    <li><strong>Bookmarks</strong>: Kept on your device and our server while bookmarked; removing a bookmark deletes it from the server. All bookmarks are also deleted immediately with your account.</li>
     <li><strong>Local message history</strong>: Kept on your device for 7 days, then auto-deleted (bookmarked messages are kept indefinitely). Deleting your account also removes data stored on your phone.</li>
   </ul>
 
@@ -312,7 +323,7 @@
     <ul>
       <li>Open the App → bottom <strong>[Settings]</strong> tab → tap <strong>[Delete account]</strong> at the bottom.</li>
       <li>After two confirmations it is <strong>permanently deleted immediately</strong> (within seconds).</li>
-      <li>What is deleted: account (email/name), usage records and app activity records on the server (usage_log, app_event) and forecast game records (forecast_guess), on-device data (messages/bookmarks/settings).</li>
+      <li>What is deleted: account (email/name), usage records and app activity records on the server (usage_log, app_event), forecast game records (forecast_guess), bookmarks and profile, on-device data (messages/bookmarks/settings).</li>
       <li>You may sign up again with the same Google or Kakao account afterward, but previous data cannot be recovered.</li>
       <li>If you cannot use the App for some reason, email <a href="mailto:tosca0318@gmail.com">tosca0318@gmail.com</a> and we will process it within 7 days.</li>
     </ul>
