@@ -8,6 +8,8 @@ const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 export interface UsageInfo {
   used: number;
   limit: number;
+  /** 예보 맞히기로 받은 '광고 없이 만들기' 남은 횟수 */
+  tickets: number;
 }
 
 /**
@@ -32,7 +34,7 @@ export async function fetchTodayUsage(): Promise<UsageInfo | null> {
     if (!res.ok) return null;
     const data = await res.json();
     if (typeof data?.used !== 'number' || typeof data?.limit !== 'number') return null;
-    return { used: data.used, limit: data.limit };
+    return { used: data.used, limit: data.limit, tickets: Number(data.tickets) || 0 };
   } catch {
     return null;
   }

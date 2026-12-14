@@ -275,6 +275,7 @@ export async function fetchWeatherByCoords(lat: number, lon: number): Promise<We
           ...kma,
           city: koPlace || kma.city || '내 위치',
           lat,
+          lon,
           ...yesterday,
           ...airQuality,
         }, lat, lon);
@@ -455,6 +456,7 @@ export async function fetchWeatherByCoords(lat: number, lon: number): Promise<We
     city: koPlace || data.name,
     description: data.weather[0].description,
     lat,
+    lon,
     forecast: forecastSummary.length > 0 ? forecastSummary : undefined,
     hourly: owHourly.length > 0 ? owHourly : undefined,
     daily: owDaily.length > 0 ? owDaily : undefined,

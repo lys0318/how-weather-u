@@ -54,6 +54,7 @@ supabase/functions/    Edge Functions (Deno)
 ├── kma-proxy/                기상청 API 대리 호출 (키는 서버에만)
 ├── get-usage/                오늘 사용량 조회 (기록 추가 X)
 └── delete-account/           계정 영구 삭제
+├── forecast-game/            예보를 이겨라 (예보 저장·저녁 채점·연속·생성권)
 └── tour-map/                 날씨 맵 (관광공사 장소·집중률 + 서울 실시간 + 격자 날씨, DB 캐시)
 ```
 
@@ -75,6 +76,14 @@ supabase/functions/    Edge Functions (Deno)
 - 혼잡: 관광공사 집중률 예측(시군구·일 단위) + 서울 121곳은 '오늘'이면 실시간(`seoul_area`, 10분 캐시). 장소와는 이름으로 매칭(`nameScore`)
 - 홈 '오늘 가기 좋은 곳' 카드·아침 알림 한 줄이 같은 추천(`recommendPlaces`)을 씀. 누르면 지도 탭 `focus` 파라미터로 장소를 연다
 - 실사용 측정: `app_event`(open/map, KST 하루 1행). AI 생성만 보려면 `usage_log`
+
+### 예보를 이겨라 (내일 낮 최고기온이 예보보다 높다/낮다)
+- `forecast-game` 한 함수(state/guess/use_ticket/grade) + `forecast_guess` 표. 앱은 `ForecastGameCard`(홈), 한국만
+- 예보·관측 모두 **낮 9~18시 정각 기온의 최댓값**으로 비교. 공식 일최고기온으로 채점하면 '높다'가 76%로 쏠림 (2026-12 실측)
+- 기상청 실황은 하루치만 조회됨 → pg_cron(`forecast-game-grade`)이 KST 18:45·19:45·21:45·08:45에 채점. 앱을 열 때도 본인 것은 채점. 끝내 못 받으면 무효(void)
+- 채점하면 격자(nx, ny)를 지운다 (개인정보처리방침에 명시)
+- 보상 '광고 없이 만들기' 1회(7일): `runWithGate`가 광고가 나올 차례에 자동 사용
+- 채점 로직 확인: `node supabase/functions/forecast-game/logic.check.ts`
 
 ### 알림
 - 고른 시간대(아침 7:00·점심 12:30·저녁 19:00)마다 DAILY 트리거 1개씩 예약 (`scheduleSlotNotifications`), 날씨가 갱신되면 본문을 바꿔 다시 예약

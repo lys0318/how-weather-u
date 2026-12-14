@@ -81,6 +81,7 @@ export interface WeatherInfo {
   pm25?: number;         // 초미세먼지 PM2.5 (㎍/㎥)
   rainfall?: number;     // 1시간 강수량 (mm)
   lat?: number;          // 위도 (남반구 계절 판별용)
+  lon?: number;          // 이 날씨의 경도 (예보 맞히기가 화면과 같은 곳을 묻게)
   tempYesterday?: number; // 어제 같은 시각 기온 (Open-Meteo past_days) — 어제 대비 표시
   // 어제 대비 최저·최고 차이. 절대값은 출처가 달라 어긋나므로 차이만 쓴다.
   vsYesterday?: { minDelta: number; maxDelta: number };

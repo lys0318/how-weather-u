@@ -28,7 +28,7 @@ export function isInKorea(lat: number, lon: number): boolean {
 }
 
 // ── 위경도 → 기상청 격자(nx, ny) 변환 (LCC DFS) ──────────────
-function dfsXyConv(lat: number, lon: number): { nx: number; ny: number } {
+export function dfsXyConv(lat: number, lon: number): { nx: number; ny: number } {
   const RE = 6371.00877; // 지구 반경(km)
   const GRID = 5.0; // 격자 간격(km)
   const SLAT1 = 30.0;

@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { useWeather } from '../hooks/useWeather';
 import TodayPickCard from '../components/TodayPickCard';
+import ForecastGameCard from '../components/ForecastGameCard';
 import { useMessage } from '../hooks/useMessage';
 import {
   getTimeOfDay,
@@ -551,6 +552,11 @@ export default function HomeScreen() {
             <View style={styles.forecastSection}>
               <HourlyForecast slots={weather.hourly} currentHour={hour} />
             </View>
+          )}
+
+          {/* 예보를 이겨라 — 내일 최고기온 높다/낮다 (한국만) */}
+          {weather && (
+            <ForecastGameCard weather={weather} message={message} style={styles.forecastSection} hold={guideOpen || profilePromptOpen} />
           )}
 
           {/* 오늘 가기 좋은 곳 — 날씨 맵으로 이어진다 (한국만, 추천이 없으면 틀까지 숨김) */}

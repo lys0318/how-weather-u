@@ -92,14 +92,17 @@ export async function cancelAllNotifications(): Promise<void> {
 // ── 구독 갱신 안내 (첫 갱신 2일 전 1회) ─────────────────────
 // 날씨 알림과 달리 결제 관련 안내라, 날씨 알림을 끄거나 재예약해도 지워지지 않게 식별자로 분리한다.
 const RENEWAL_ID = 'renewal-reminder';
+// '예보를 이겨라' 결과 안내 — 날씨가 갱신돼 날씨 알림을 다시 예약해도 지워지지 않게 따로 둔다
+const GAME_ID = 'forecast-game-result';
+const KEEP_IDS = [RENEWAL_ID, GAME_ID];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 날씨 알림만 취소 (갱신 안내는 유지) */
+/** 날씨 알림만 취소 (갱신 안내·예보 맞히기 결과는 유지) */
 export async function cancelSlotNotifications(): Promise<void> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     all
-      .filter((n) => n.identifier !== RENEWAL_ID)
+      .filter((n) => !KEEP_IDS.includes(n.identifier))
       .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
   );
 }
@@ -145,6 +148,24 @@ export async function syncRenewalReminder(
   } catch (e) {
     console.warn('[syncRenewalReminder] skip', e);
   }
+}
+
+/** 예보 맞히기 결과 알림 — 맞힐 날(ymd, KST) 저녁 7시에 한 번. 알림을 꺼둔 사람에겐 보내지 않는다. */
+export async function scheduleGameResult(ymd: string): Promise<void> {
+  try {
+    if (!(await getNotificationsEnabled())) return;
+    await Notifications.scheduleNotificationAsync({
+      identifier: GAME_ID,
+      content: { title: translate('game.notifTitle'), body: translate('game.notifBody'), sound: false },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(`${ymd}T19:00:00+09:00`) },
+    });
+  } catch (e) {
+    console.warn('[scheduleGameResult] skip', e);
+  }
+}
+
+export async function cancelGameResult(): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(GAME_ID);
 }
 
 // 아침 브리핑 미리보기 — 현재 날씨로 브리핑 알림 즉시 발송 (테스트/확인용)
@@ -245,7 +266,7 @@ export async function refreshNotificationsIfNeeded(weather?: WeatherInfo): Promi
     return;
   }
   const scheduled = (await Notifications.getAllScheduledNotificationsAsync())
-    .filter((n) => n.identifier !== RENEWAL_ID); // 갱신 안내는 개수에서 제외
+    .filter((n) => !KEEP_IDS.includes(n.identifier)); // 날씨 알림만 센다
   if (scheduled.length < slots.length) {
     await scheduleSlotNotifications(slots);
   }

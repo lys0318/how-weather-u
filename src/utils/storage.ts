@@ -23,6 +23,7 @@ const KEYS = {
   GEN_COUNT: 'genCount',                          // 누적 생성 횟수 (인앱 리뷰 트리거)
   REVIEW_PROMPTED: 'reviewPrompted',              // 인앱 리뷰 노출 완료 여부
   TODAY_PICK: 'todayPick',                        // 홈 '오늘 가기 좋은 곳' 마지막 추천 (서버 응답 전에 먼저 보여주기용)
+  GAME_SEEN: 'gameSeenResult',                    // '예보를 이겨라' 축하 창을 본 마지막 날짜
 } as const;
 
 // ─── 로그인 후 프로필 작성 유도 (1회) ───────────────────────
@@ -289,6 +290,14 @@ export async function getCachedPick<T>(lat: number, lon: number): Promise<T | nu
 }
 export async function setCachedPick(lat: number, lon: number, pick: unknown): Promise<void> {
   await AsyncStorage.setItem(KEYS.TODAY_PICK, JSON.stringify({ day: kstTodayStr(), lat, lon, pick })).catch(() => {});
+}
+
+// ─── 예보를 이겨라: 축하 창은 결과마다 한 번만 ──────────────
+export async function getSeenGameResult(): Promise<string | null> {
+  return AsyncStorage.getItem(KEYS.GAME_SEEN);
+}
+export async function setSeenGameResult(ymd: string): Promise<void> {
+  await AsyncStorage.setItem(KEYS.GAME_SEEN, ymd).catch(() => {});
 }
 
 // ─── 인앱 리뷰 (누적 생성 N회 도달 시 1회 노출) ──────────────
