@@ -35,11 +35,11 @@ export function initSentry(): void {
       sendDefaultPii: false,
       // 환경 구분
       environment: __DEV__ ? 'development' : 'production',
-      // XHR 브레드크럼 URL에 API 키가 그대로 실려 리포트에 남는 걸 방지
+      // XHR 브레드크럼 URL에 API 키와 사용자 좌표가 그대로 실려 리포트에 남는 걸 방지
       beforeBreadcrumb(crumb: any) {
         const url = crumb?.data?.url;
-        if (typeof url === 'string' && url.includes('serviceKey=')) {
-          crumb.data.url = url.replace(/serviceKey=[^&]*/i, 'serviceKey=***');
+        if (typeof url === 'string') {
+          crumb.data.url = url.replace(/([?&](?:serviceKey|lat|lon|latitude|longitude)=)[^&]*/gi, '$1***');
         }
         return crumb;
       },

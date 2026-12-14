@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Image, ScrollView, Linking, Modal,
 } from 'react-native';
-import { NaverMapView, NaverMapMarkerOverlay, NaverMapViewRef } from '@mj-studio/react-native-naver-map';
+import { NaverMapView, NaverMapCircleOverlay, NaverMapMarkerOverlay, NaverMapViewRef } from '@mj-studio/react-native-naver-map';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { MainTabParamList } from '../../App';
@@ -174,7 +174,6 @@ export default function MapScreen() {
         isShowZoomControls={false}
         isShowScaleBar={false}
         onTapMap={() => setSelected(null)}
-        locationOverlay={myCoords ? { isVisible: true, position: myCoords } : undefined}
         onCameraChanged={({ zoom: z }) => {
           if (typeof z === 'number') {
             const rounded = Math.round(z * 2) / 2;
@@ -182,6 +181,18 @@ export default function MapScreen() {
           }
         }}
       >
+        {/* 내 위치는 대략(오차 1~2km)만 알아서 점 대신 '이 근처' 원으로 보여준다.
+            원이 터치를 가로채 onTapMap이 안 불리므로 카드 닫기를 같이 단다 */}
+        {myCoords && (
+          <NaverMapCircleOverlay
+            {...myCoords}
+            radius={2000}
+            color="#2F6BFF1F"
+            outlineWidth={1}
+            outlineColor="#2F6BFF80"
+            onTap={() => setSelected(null)}
+          />
+        )}
         {markers.map((p) => {
           const level = crowdLevel(p.crowdRate);
           const color = CROWD_COLOR[level];

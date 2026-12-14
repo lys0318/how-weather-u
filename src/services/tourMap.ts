@@ -59,8 +59,9 @@ export async function fetchTopPick(lat: number, lon: number, ymd: string): Promi
   return recommendPlaces(await fetchMapPlaces(lat, lon, ymd))[0] ?? null;
 }
 
+/** 내 위치를 대략(오차 1~2km)으로만 알아서 1km 단위로만 보여준다 */
 export function distanceLabel(m: number, t: (k: string, p?: Record<string, string | number>) => string): string {
-  return m >= 1000 ? t('map.distanceKm', { km: (m / 1000).toFixed(1) }) : t('map.distanceM', { m });
+  return t('map.distanceKm', { km: Math.max(1, Math.round(m / 1000)) });
 }
 
 // ── 지역 선택 ────────────────────────────────────────────────

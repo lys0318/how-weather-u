@@ -110,7 +110,7 @@
   <header>
     <h1>하우웨더유 개인정보처리방침</h1>
     <div class="subtitle">How Weather You · Privacy Policy</div>
-    <div class="meta">시행일: 2026년 5월 19일 · 최종 수정일: 2026년 12월 14일 (예보 맞히기 기록 항목 추가)</div>
+    <div class="meta">시행일: 2026년 5월 19일 · 최종 수정일: 2026년 12월 15일 (대략적 위치로 변경, 위치 정보 제공 업체·카카오 로그인 추가)</div>
     <div style="margin-top:10px;font-size:13px;"><a href="./privacy-policy-en.html">View in English →</a></div>
   </header>
 
@@ -126,12 +126,12 @@
     <tbody>
       <tr>
         <td>계정 정보</td>
-        <td>이메일 주소, 이름, 프로필 사진 URL (Google 로그인 시)</td>
-        <td>Google OAuth</td>
+        <td>이메일 주소, 이름(카카오는 닉네임), 프로필 사진 URL (Google 또는 카카오 로그인 시 · 카카오는 동의한 항목만)</td>
+        <td>Google OAuth · 카카오 로그인</td>
       </tr>
       <tr>
         <td>위치 정보</td>
-        <td>현재 위도/경도 (날씨 조회 시점 1회, 저장 안 함 · 예보 맞히기 참여 시 예외, 아래 항목 참고)</td>
+        <td>현재 위치의 대략적인 위도/경도 (오차 약 1~2km · 1.8.10 이전 버전은 정확한 위도/경도) · 날씨 조회와 주변 장소 추천에 사용하고 서버에 저장하지 않음 (예보 맞히기 참여 시 예외, 아래 항목 참고)</td>
         <td>OS 위치 권한</td>
       </tr>
       <tr>
@@ -156,7 +156,7 @@
       </tr>
       <tr>
         <td>프로필 (선택)</td>
-        <td>호칭, 나이대, 직업/신분, 관심사, 요즘 고민 (구글 로그인 시, 메시지 개인화용 · 작성은 선택)</td>
+        <td>호칭, 나이대, 직업/신분, 관심사, 요즘 고민 (로그인 시, 메시지 개인화용 · 작성은 선택)</td>
         <td>앱 내 직접 입력</td>
       </tr>
       <tr>
@@ -186,7 +186,7 @@
     <tbody>
       <tr>
         <td>Supabase Inc.</td>
-        <td>계정 정보, 사용 기록, 앱 이용 기록, 예보 맞히기 기록</td>
+        <td>계정 정보, 사용 기록, 앱 이용 기록, 예보 맞히기 기록, 위도/경도 (주변 장소 추천 요청 처리용, 저장 안 함)</td>
         <td>인증, DB, 백엔드 함수 호스팅</td>
       </tr>
       <tr>
@@ -202,7 +202,27 @@
       <tr>
         <td>OpenWeather Ltd.</td>
         <td>위도/경도</td>
-        <td>해외 날씨 정보 조회</td>
+        <td>해외 날씨 정보 조회 (국내는 기상청 조회 실패 시)</td>
+      </tr>
+      <tr>
+        <td>Open-Meteo</td>
+        <td>위도/경도</td>
+        <td>미세먼지·자외선, 어제 기온 조회</td>
+      </tr>
+      <tr>
+        <td>한국관광공사</td>
+        <td>위도/경도</td>
+        <td>주변 관광지 조회 (날씨 맵, 오늘 가기 좋은 곳)</td>
+      </tr>
+      <tr>
+        <td>Google Inc. (Android 주소 변환)</td>
+        <td>위도/경도</td>
+        <td>동네 이름 표시</td>
+      </tr>
+      <tr>
+        <td>NAVER Cloud Corp. (네이버 지도)</td>
+        <td>지도에 표시 중인 영역</td>
+        <td>날씨 맵의 지도 표시</td>
       </tr>
       <tr>
         <td>Google Inc. (AdMob)</td>
@@ -215,8 +235,13 @@
         <td>Google 로그인 처리</td>
       </tr>
       <tr>
+        <td>Kakao Corp. (카카오 로그인)</td>
+        <td>OAuth 인증 정보</td>
+        <td>카카오 로그인 처리</td>
+      </tr>
+      <tr>
         <td>Functional Software, Inc. (Sentry)</td>
-        <td>오류 로그, 익명 사용자 ID (이메일 등 개인정보 미포함)</td>
+        <td>오류 로그, 익명 사용자 ID (이메일 등 개인정보 미포함 · 1.8.10 이전 버전은 오류 로그에 위도/경도가 포함될 수 있음)</td>
         <td>앱 오류 진단 및 안정성 개선</td>
       </tr>
       <tr>
@@ -287,7 +312,7 @@
       <li>앱 실행 → 하단 <strong>[설정]</strong> 탭 → 화면 하단 <strong>[계정 탈퇴]</strong> 버튼 탭</li>
       <li>두 번의 확인을 거쳐 <strong>즉시 영구 삭제</strong>됩니다 (수 초 이내).</li>
       <li>삭제 대상: 계정(이메일/이름), 서버에 저장된 사용 기록(usage_log)·앱 이용 기록(app_event)·예보 맞히기 기록(forecast_guess), 폰 내부 데이터(메시지/북마크/설정).</li>
-      <li>삭제 후 동일한 Google 계정으로 다시 가입은 가능하지만, 이전 데이터는 복구할 수 없습니다.</li>
+      <li>삭제 후 동일한 Google 또는 카카오 계정으로 다시 가입은 가능하지만, 이전 데이터는 복구할 수 없습니다.</li>
       <li>앱을 사용할 수 없는 상황 등 부득이한 경우엔 <a href="mailto:tosca0318@gmail.com">tosca0318@gmail.com</a> 으로 요청해주시면 7일 이내 처리해드립니다.</li>
     </ul>
   </div>

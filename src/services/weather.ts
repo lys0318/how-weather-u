@@ -296,7 +296,7 @@ export async function fetchWeatherByCoords(lat: number, lon: number): Promise<We
     // 반면 메시지 본문은 그대로 통과했고, 이슈 그룹핑도 메시지가 아니라 스택트레이스 기준이라
     // 내용을 실어도 이슈가 쪼개지지 않는다 → 진단 본문은 메시지로 보낸다.
     // extra에도 남겨두긴 한다 (스크러빙 설정이 바뀌면 구조화된 형태로 보이므로).
-    captureMessage(`KMA fallback: ${kind} | ${detail}`.slice(0, 300), { diag: detail, lat, lon }, {
+    captureMessage(`KMA fallback: ${kind} | ${detail}`.slice(0, 300), { diag: detail }, {
       key: `kma-fallback:${kind}`,
       throttleMs: 5 * 60 * 1000,
     });

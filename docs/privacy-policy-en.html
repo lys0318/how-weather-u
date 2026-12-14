@@ -111,7 +111,7 @@
   <header>
     <h1>How Weather You · Privacy Policy</h1>
     <div class="subtitle">하우웨더유 개인정보처리방침</div>
-    <div class="meta">Effective: May 19, 2026 · Last updated: December 14, 2026 (added forecast game records)</div>
+    <div class="meta">Effective: May 19, 2026 · Last updated: December 15, 2026 (switched to approximate location, listed more location recipients and Kakao sign-in)</div>
     <div class="langlink"><a href="./privacy-policy.html">한국어로 보기 →</a></div>
   </header>
 
@@ -127,12 +127,12 @@
     <tbody>
       <tr>
         <td>Account</td>
-        <td>Email address, name, profile photo URL (on Google sign-in)</td>
-        <td>Google OAuth</td>
+        <td>Email address, name (nickname for Kakao), profile photo URL (on Google or Kakao sign-in; for Kakao, only the items you agree to)</td>
+        <td>Google OAuth · Kakao Login</td>
       </tr>
       <tr>
         <td>Location</td>
-        <td>Current latitude/longitude (used once at weather lookup, not stored; exception for the forecast game, see below)</td>
+        <td>Approximate latitude/longitude of your current location (accurate to about 1–2 km; versions before 1.8.10 use precise latitude/longitude). Used for weather lookup and nearby place suggestions and not stored on our servers (exception for the forecast game, see below)</td>
         <td>OS location permission</td>
       </tr>
       <tr>
@@ -157,7 +157,7 @@
       </tr>
       <tr>
         <td>Profile (optional)</td>
-        <td>Nickname, age range, occupation, interests, current concerns (on Google sign-in, for message personalization · entirely optional)</td>
+        <td>Nickname, age range, occupation, interests, current concerns (when signed in, for message personalization · entirely optional)</td>
         <td>Entered in the App</td>
       </tr>
       <tr>
@@ -187,7 +187,7 @@
     <tbody>
       <tr>
         <td>Supabase Inc.</td>
-        <td>Account info, usage records, app activity records, forecast game records</td>
+        <td>Account info, usage records, app activity records, forecast game records, latitude/longitude (to process nearby place requests, not stored)</td>
         <td>Authentication, database, backend function hosting</td>
       </tr>
       <tr>
@@ -203,7 +203,27 @@
       <tr>
         <td>OpenWeather Ltd.</td>
         <td>Latitude/longitude</td>
-        <td>International weather lookup</td>
+        <td>International weather lookup (in Korea, only when the KMA lookup fails)</td>
+      </tr>
+      <tr>
+        <td>Open-Meteo</td>
+        <td>Latitude/longitude</td>
+        <td>Air quality, UV index, and yesterday's temperature</td>
+      </tr>
+      <tr>
+        <td>Korea Tourism Organization</td>
+        <td>Latitude/longitude</td>
+        <td>Finding nearby places (Weather Map, Good to visit today)</td>
+      </tr>
+      <tr>
+        <td>Google Inc. (Android geocoding)</td>
+        <td>Latitude/longitude</td>
+        <td>Showing your neighborhood name</td>
+      </tr>
+      <tr>
+        <td>NAVER Cloud Corp. (NAVER Map)</td>
+        <td>The map area being displayed</td>
+        <td>Displaying the Weather Map</td>
       </tr>
       <tr>
         <td>Google Inc. (AdMob)</td>
@@ -216,8 +236,13 @@
         <td>Processing Google sign-in</td>
       </tr>
       <tr>
+        <td>Kakao Corp. (Kakao Login)</td>
+        <td>OAuth authentication info</td>
+        <td>Processing Kakao sign-in</td>
+      </tr>
+      <tr>
         <td>Functional Software, Inc. (Sentry)</td>
-        <td>Error logs, anonymous user ID (no email or personal info)</td>
+        <td>Error logs, anonymous user ID (no email or personal info; in versions before 1.8.10, error logs may include latitude/longitude)</td>
         <td>Diagnosing app errors and improving stability</td>
       </tr>
       <tr>
@@ -288,7 +313,7 @@
       <li>Open the App → bottom <strong>[Settings]</strong> tab → tap <strong>[Delete account]</strong> at the bottom.</li>
       <li>After two confirmations it is <strong>permanently deleted immediately</strong> (within seconds).</li>
       <li>What is deleted: account (email/name), usage records and app activity records on the server (usage_log, app_event) and forecast game records (forecast_guess), on-device data (messages/bookmarks/settings).</li>
-      <li>You may sign up again with the same Google account afterward, but previous data cannot be recovered.</li>
+      <li>You may sign up again with the same Google or Kakao account afterward, but previous data cannot be recovered.</li>
       <li>If you cannot use the App for some reason, email <a href="mailto:tosca0318@gmail.com">tosca0318@gmail.com</a> and we will process it within 7 days.</li>
     </ul>
   </div>

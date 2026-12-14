@@ -69,6 +69,7 @@ supabase/functions/    Edge Functions (Deno)
 - `weather.ts.fetchWeather()`가 진입점. 한국(`isInKorea`)이면 기상청, 아니면 OpenWeather
 - 최저/최고 기온 = 향후 24시간 예보 범위 (밤에도 의미 있게)
 - 10분 인메모리 캐시. 앱이 앞으로 돌아오면 `useWeather`가 다시 읽는다 (메모리에 살아 있던 앱이 어제 날씨를 보여주던 문제)
+- 위치는 **대략적인 위치**만 사용 (1.8.10부터, 오차 1~2km). 거리는 "약 Nkm"로만 표시(`distanceLabel`). 정확한 위치를 다시 넣으면 Play Console 신고 대상(2027-01-27 시행)
 - 눈/비 안내 구분은 `isSnowSlot` (눈 예보, 또는 영하인데 강수확률만 있는 경우)
 
 ### 날씨 맵
@@ -147,6 +148,8 @@ cd android && ./gradlew clean bundleRelease
   `styles.xml`의 `android:statusBarColor`를 지우고, `MainActivity.kt`의 `onCreate`/`onConfigurationChanged`에서
   `smallestScreenWidthDp < 600`일 때만 `requestedOrientation = SCREEN_ORIENTATION_PORTRAIT`(아니면 `UNSPECIFIED`)로 둔다.
   본문 폭은 `theme.ts`의 `WIDE`로 제한 — 새 화면을 만들면 본문 컨테이너에 같이 넣을 것.
+- **정확한 위치 권한 제거도 android/에만 있음(gitignore) — 1.8.10부터**: `expo-location`이 자기 매니페스트로 `ACCESS_FINE_LOCATION`을 넣으므로 줄을 지우는 것만으로는 안 빠진다.
+  `AndroidManifest.xml`에 `<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>` 필요 (`app.json`의 `blockedPermissions`는 prebuild용).
 - **`npm audit fix` 금지**: `react-native` 안에 다른 버전(0.89)의 react-native를 하나 더 설치함 (2026-12 확인). 패치는 `npx expo install --fix`로만.
 - **prebuild 주의**: android 폴더에 커스텀(AdMob meta-data, AD_ID 권한, 인텐트 필터) 있어서 `expo prebuild` 재실행 시 덮어쓰기 위험. 직접 수정 선호.
 
