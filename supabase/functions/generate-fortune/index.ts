@@ -188,9 +188,7 @@ Channel the energy of today's weather and season into a fortune.`;
     const { text } = await callClaude({
       systemPrompt: lang === 'ko' ? SYSTEM_PROMPT_KO : SYSTEM_PROMPT_EN,
       userPrompt,
-      maxTokens: 400, // 총운 + 행운 3줄
       model: MODEL_HAIKU,
-      temperature: 1,
     });
 
     return new Response(

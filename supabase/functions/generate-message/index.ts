@@ -216,8 +216,6 @@ Weave all of the above in naturally and write a heartfelt message in English.${n
     const { text } = await callClaude({
       systemPrompt: lang === 'ko' ? SYSTEM_PROMPT_KO : SYSTEM_PROMPT_EN,
       userPrompt,
-      maxTokens: 320,
-      temperature: 1,
     });
 
     return new Response(

@@ -178,8 +178,6 @@ Recommend ONE activity that fits this moment, described so the scene comes alive
     const { text } = await callClaude({
       systemPrompt: lang === 'ko' ? SYSTEM_PROMPT_KO : SYSTEM_PROMPT_EN,
       userPrompt,
-      maxTokens: 280,
-      temperature: 1,
       model: MODEL_HAIKU,
     });
 
