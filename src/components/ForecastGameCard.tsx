@@ -1,4 +1,4 @@
-// 홈의 '예보를 이겨라' — 내일 낮 최고기온이 예보보다 높을지 낮을지 하루 한 번 고른다.
+// 홈의 '예보를 이겨라' — 내일(새벽엔 오늘) 낮 최고기온이 예보보다 높을지 낮을지 하루 한 번 고른다.
 // 결과는 다음 날 저녁에 서버가 채점하고, 맞히면 축하 창과 광고 없는 생성 1회를 준다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Animated, ActivityIndicator, StyleProp, ViewStyle } from 'react-native';
@@ -89,6 +89,9 @@ export default function ForecastGameCard({ weather, message, style, hold }: Prop
   };
 
   const side = (g: Guess) => t(g === 'up' ? 'game.up' : 'game.down');
+  // 새벽엔 서버가 오늘 것을 묻는다 → '오늘/내일'과 날짜를 같이 보여 헷갈리지 않게
+  const isToday = tomorrow.ymd === new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const day = t(isToday ? 'game.today' : 'game.tomorrow', { m: Number(tomorrow.ymd.slice(5, 7)), d: Number(tomorrow.ymd.slice(8)) });
   const ticketLine = !isPremium && tickets > 0 ? t('game.tickets', { n: tickets }) : null;
 
   return (
@@ -124,9 +127,9 @@ export default function ForecastGameCard({ weather, message, style, hold }: Prop
               📍 {weather.city && weather.city !== '내 위치' ? weather.city : t('weather.myLocation')}
             </Text>
           )}
-          <Text style={styles.question}>{t('game.question', { temp: tomorrow.forecast })}</Text>
+          <Text style={styles.question}>{t('game.question', { day, temp: tomorrow.forecast })}</Text>
           {tomorrow.guess ? (
-            <Text style={styles.chosen}>{t('game.chosen', { side: side(tomorrow.guess) })}</Text>
+            <Text style={styles.chosen}>{t('game.chosen', { side: side(tomorrow.guess), day })}</Text>
           ) : (
             <>
               <Text style={styles.ask}>{t('game.ask')}</Text>

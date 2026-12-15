@@ -8,6 +8,11 @@ export function kstYmd(offsetDays: number, now = Date.now()): string {
   return new Date(now + 9 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 }
 
+/** 고를 날. 보통 내일인데, 새벽 0~4시엔 아직 안 잔 사람이 말하는 '내일'인 오늘로 묻는다 */
+export function targetYmd(now = Date.now()): string {
+  return kstYmd(new Date(now + 9 * 3600e3).getUTCHours() < 5 ? 0 : 1, now);
+}
+
 /** 낮 관측이 끝난 마지막 날 — 18시 실황은 18:40부터 제공된다 */
 export function lastFinishedYmd(now = Date.now()): string {
   const kst = new Date(now + 9 * 3600e3);

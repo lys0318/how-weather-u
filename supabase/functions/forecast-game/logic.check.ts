@@ -1,6 +1,6 @@
 // 실행: node supabase/functions/forecast-game/logic.check.ts
 import assert from 'node:assert';
-import { gradeGuess, kstYmd, lastFinishedYmd, streakOf, vilageBase } from './logic.ts';
+import { gradeGuess, kstYmd, lastFinishedYmd, streakOf, targetYmd, vilageBase } from './logic.ts';
 
 const kst = (s: string) => Date.parse(`${s}+09:00`);
 
@@ -13,6 +13,10 @@ assert.equal(gradeGuess('down', 7, 7), 'win');
 
 assert.equal(kstYmd(1, kst('2026-12-31T00:05')), '2027-01-01');
 assert.equal(kstYmd(1, kst('2026-12-14T23:59')), '2026-12-15');
+assert.equal(targetYmd(kst('2026-12-15T01:39')), '2026-12-15'); // 새벽엔 오늘
+assert.equal(targetYmd(kst('2026-12-15T04:59')), '2026-12-15');
+assert.equal(targetYmd(kst('2026-12-15T05:00')), '2026-12-16');
+assert.equal(targetYmd(kst('2026-12-15T23:59')), '2026-12-16');
 assert.equal(lastFinishedYmd(kst('2026-12-14T18:39')), '2026-12-13');
 assert.equal(lastFinishedYmd(kst('2026-12-14T18:40')), '2026-12-14');
 

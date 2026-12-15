@@ -1,4 +1,4 @@
-// 예보를 이겨라 — 내일 낮 최고기온이 예보보다 높을지 낮을지 고르고, 다음 날 저녁 채점한다
+// 예보를 이겨라 — 내일(새벽엔 오늘) 낮 최고기온이 예보보다 높을지 낮을지 고르고, 다음 날 저녁 채점한다
 //
 // 예보도 관측도 '낮 9~18시 정각 기온의 최댓값'으로 비교한다. 기상청 공식 일최고기온은 정각 값보다
 // 평균 0.5도 높아서 그걸로 채점하면 '높다'가 76%로 쏠린다 (2026-12 실측 49건, 정각끼리는 거의 반반).
@@ -8,7 +8,7 @@
 import { corsHeaders } from '../_shared/cors.ts';
 import { requireUser, supabaseAdmin } from '../_shared/limit.ts';
 import { openTickets } from '../_shared/ticket.ts';
-import { gradeGuess, Guess, kstYmd, lastFinishedYmd, streakOf, vilageBase } from './logic.ts';
+import { gradeGuess, Guess, kstYmd, lastFinishedYmd, streakOf, targetYmd, vilageBase } from './logic.ts';
 
 const DAY_HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 
@@ -105,7 +105,7 @@ async function gradeDue(userId?: string): Promise<number> {
 
 async function state(userId: string, nx: number, ny: number) {
   await gradeDue(userId).catch((e) => console.error('[forecast-game] 채점 실패', e)); // 채점이 안 돼도 화면은 보여준다
-  const tomorrow = kstYmd(1);
+  const tomorrow = targetYmd();
   const [{ data, error }, tickets] = await Promise.all([
     supabaseAdmin.from('forecast_guess').select('ymd, forecast, guess, actual, result')
       .eq('user_id', userId).order('ymd', { ascending: false }).limit(60),
@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
     if (body.action === 'guess') {
       const guess = body.guess as Guess;
       if (guess !== 'up' && guess !== 'down') return json({ error: 'guess 값 오류' }, 400);
-      const ymd = kstYmd(1);
+      const ymd = targetYmd();
       const forecast = await forecastHigh(nx, ny, ymd);
       if (forecast === null) return json({ error: '예보를 받지 못했습니다' }, 502);
       // 화면에 보이던 예보·날짜 그대로일 때만 받는다. 그사이 바뀌었으면 새 예보로 다시 고르게 한다.

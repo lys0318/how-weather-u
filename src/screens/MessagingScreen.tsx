@@ -10,6 +10,7 @@ import { useActivity } from '../hooks/useActivity';
 import { useFood } from '../hooks/useFood';
 import { useFortune } from '../hooks/useFortune';
 import { runWithGate } from '../hooks/useGenerationGate';
+import { fetchTodayUsage } from '../services/usage';
 import { Preference, PREFERENCE_KO, PREFERENCE_EN, PREFERENCE_EMOJI } from '../constants/weather';
 import AppBanner from '../components/AppBanner';
 import NativeAdCard from '../components/NativeAdCard';
@@ -47,13 +48,19 @@ export default function MessagingScreen() {
   const [situation, setSituation] = useState('');
   const [selectedPref, setSelectedPref] = useState<Preference | undefined>(undefined);
   const lastInputs = useRef<{ mood?: string; situation?: string }>({});
+  // 예보를 이겨라로 받은 '광고 없이 만들기' 남은 횟수
+  const [tickets, setTickets] = useState(0);
+  const loadTickets = useCallback(() => { fetchTodayUsage().then((u) => { if (u) setTickets(u.tickets); }); }, []);
+  // 생성 전에 생성권을 썼을 수 있어 끝나면 다시 센다
+  const gate = (run: () => Promise<void> | void) => runWithGate(run, undefined, isPremium).finally(loadTickets);
   useEffect(() => { getGenPrefs().then(setGenPrefsState).catch(() => {}); }, []);
   const persistPrefs = (next: GenPrefs) => { setGenPrefsState(next); setGenPrefs(next).catch(() => {}); };
 
   useFocusEffect(
     useCallback(() => {
       setStatusBarStyle('dark');
-    }, []),
+      loadTickets();
+    }, [loadTickets]),
   );
 
   // 생성된 메시지/활동/음식/운세를 히스토리에 저장 (게스트는 저장 안 함)
@@ -77,7 +84,7 @@ export default function MessagingScreen() {
     setPickerOpen(false);
     if (!weather) return;
     lastInputs.current = { mood: mood.trim() || undefined, situation: situation.trim() || undefined };
-    runWithGate(() => generateMsg(weather, pref, lastInputs.current), undefined, isPremium);
+    gate(() => generateMsg(weather, pref, lastInputs.current));
     setMood(''); setSituation('');
   };
 
@@ -87,17 +94,17 @@ export default function MessagingScreen() {
   const submitActivity = () => {
     setActSheet(false);
     if (!weather) return;
-    runWithGate(() => generateActivity(weather, { place: genPrefs.place, social: genPrefs.social }), undefined, isPremium);
+    gate(() => generateActivity(weather, { place: genPrefs.place, social: genPrefs.social }));
   };
   const submitFood = () => {
     setFoodSheet(false);
     if (!weather) return;
-    runWithGate(() => generateFood(weather, { cuisine: genPrefs.cuisine }), undefined, isPremium);
+    gate(() => generateFood(weather, { cuisine: genPrefs.cuisine }));
   };
 
   const handleFortune = () => {
     if (!weather) return;
-    runWithGate(() => generateFortune(weather), undefined, isPremium);
+    gate(() => generateFortune(weather));
   };
 
   const noWeather = !weather;
@@ -105,7 +112,8 @@ export default function MessagingScreen() {
   return (
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>{t('tabs.messaging')}</Text>
+        <Text style={[styles.title, !isPremium && tickets > 0 && { marginBottom: 8 }]}>{t('tabs.messaging')}</Text>
+        {!isPremium && tickets > 0 && <Text style={styles.tickets}>{t('game.tickets', { n: tickets })}</Text>}
 
         {/* 오늘의 메시지 */}
         <View style={styles.card}>
@@ -341,6 +349,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     letterSpacing: 0.5,
   },
+  tickets: { fontSize: 13, lineHeight: 19, color: COLORS.emberD, marginBottom: 16 },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: RADII.card,
