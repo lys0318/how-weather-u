@@ -40,7 +40,7 @@ yarn-error.*
 
 # generated native folders
 /ios
-/android
+# android/는 직접 고친 네이티브 코드라 저장소에 포함 (서명 비밀번호는 ~/.gradle/gradle.properties, 키스토어는 *.jks로 제외)
 
 # 스토어 스크린샷 작업 파일
 store-shots/
