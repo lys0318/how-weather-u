@@ -257,6 +257,11 @@ async function loadWeather(): Promise<WeatherInfo> {
 
 // 좌표 기반 조회 — 위치 권한/GPS 없이 재사용 가능 (위젯 백그라운드 갱신용).
 export async function fetchWeatherByCoords(lat: number, lon: number): Promise<WeatherInfo> {
+  // 기상청은 기다리지 않고 먼저 시작해 아래 공통 조회와 동시에 받는다 (첫 화면이 그만큼 빨라짐)
+  const korea = isInKorea(lat, lon);
+  const kmaPromise = korea ? fetchKmaWeather(lat, lon) : null;
+  kmaPromise?.catch(() => {}); // 기다리는 동안 실패해도 처리 안 된 오류로 안 뜨게 (아래 try에서 다시 받음)
+
   // 행정구역(시/동) + 자외선/미세먼지 + 어제 기온을 병렬 조회 — 어느 날씨 소스를 쓰든 공통
   const [koPlace, airQuality, yesterday] = await Promise.all([
     reverseGeocodeKo(lat, lon),
@@ -265,10 +270,10 @@ export async function fetchWeatherByCoords(lat: number, lon: number): Promise<We
   ]);
 
   // ── 1순위: 한국이면 기상청(KMA) — 가장 정확 ──────────────
-  if (isInKorea(lat, lon)) {
+  if (korea) {
     let kmaThrew: unknown = null;
     try {
-      const kma = await fetchKmaWeather(lat, lon);
+      const kma = await kmaPromise;
       if (kma) {
         // kma는 rainfall(RN1)까지 채워 옴. uv/pm은 Open-Meteo로 보강.
         const result = await reconcileDailyExtremes({

@@ -338,30 +338,44 @@ export async function saveEntry(
   return stored;
 }
 
-export async function toggleBookmark(id: string): Promise<void> {
+/**
+ * current: 화면에 보이는 지금 북마크 상태. 다른 폰에서 저장해 이 폰엔 없는(서버에만 있는)
+ * 북마크도 해제할 수 있게 화면 기준으로 뒤집는다.
+ */
+export async function toggleBookmark(id: string, current?: boolean): Promise<void> {
   const messages = await getMessages();
   const target = messages.find((m) => m.id === id);
-  if (!target) return;
+  const newState = !(current ?? target?.isBookmarked ?? false);
+  if (!target && newState) return; // 이 폰에 없는 메시지는 올릴 내용이 없다
 
-  const newState = !target.isBookmarked;
-  const updated = messages.map((m) =>
-    m.id === id ? { ...m, isBookmarked: newState } : m
-  );
-  // 로컬 즉시 반영 (낙관적 업데이트)
-  await AsyncStorage.setItem(KEYS.MESSAGES, JSON.stringify(updated));
+  if (target) {
+    const updated = messages.map((m) =>
+      m.id === id ? { ...m, isBookmarked: newState } : m
+    );
+    // 로컬 즉시 반영 (낙관적 업데이트)
+    await AsyncStorage.setItem(KEYS.MESSAGES, JSON.stringify(updated));
+  }
 
   // 클라우드 동기화 (실패해도 로컬은 유지됨)
   try {
     // 순환 import 방지 위해 동적 require
     const { uploadBookmark, deleteCloudBookmark } = await import('../services/bookmarks');
-    if (newState) {
+    if (newState && target) {
       await uploadBookmark({ ...target, isBookmarked: true });
     } else {
-      await deleteCloudBookmark(target.id);
+      await deleteCloudBookmark(id);
     }
   } catch (e) {
     console.warn('[bookmark cloud sync] failed:', e);
   }
+}
+
+/**
+ * 로그아웃 때 이 폰에 남은 계정별 데이터를 지운다 (다음에 쓰는 사람에게 안 보이게).
+ * 알림·방해금지 같은 기기 설정과 위젯용 마지막 날씨·좌표는 기기 것이라 남긴다 (탈퇴 때는 전부 삭제).
+ */
+export async function clearAccountData(): Promise<void> {
+  await AsyncStorage.multiRemove([KEYS.MESSAGES, KEYS.BOOKMARKS, KEYS.WIDGET_MSG, KEYS.GAME_SEEN]);
 }
 
 export async function getBookmarks(): Promise<StoredMessage[]> {

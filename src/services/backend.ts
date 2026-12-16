@@ -16,6 +16,20 @@ export class LimitExceededError extends Error {
   }
 }
 
+/** 생성 실패 원문을 사용자에게 보여줄 안내 문구로 바꾼다 (홈·메시지 탭 공용) */
+export function prettifyError(
+  raw: string | null,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string | null {
+  if (!raw) return null;
+  if (raw.includes('한도') || raw.includes('LIMIT') || raw.includes('limit')) return t('errors.limit');
+  if (raw.includes('Network') || raw.includes('네트워크') || raw.includes('fetch')) return t('errors.network');
+  if (raw.includes('401') || raw.includes('인증')) return t('errors.auth');
+  if (raw.includes('429')) return t('errors.tooFast');
+  if (raw.includes('500') || raw.includes('Claude') || raw.includes('서버')) return t('errors.server');
+  return raw;
+}
+
 export interface BackendResponse {
   text: string;
   used?: number;

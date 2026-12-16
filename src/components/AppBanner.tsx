@@ -7,9 +7,9 @@ let admob: any = null;
 try { admob = require('react-native-google-mobile-ads'); } catch {}
 
 export default function AppBanner() {
-  const { isPremium } = usePremium();
+  const { adsAllowed } = usePremium();
   const unitId = getBannerUnitId();
-  if (isPremium || !admob || !unitId) return null;
+  if (!adsAllowed || !admob || !unitId) return null;
   const { BannerAd, BannerAdSize } = admob;
   return (
     <View style={styles.wrap}>

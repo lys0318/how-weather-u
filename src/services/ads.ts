@@ -146,6 +146,14 @@ async function waitForInterstitialReady(timeoutMs = 6000): Promise<boolean> {
   ]);
 }
 
+// 구독자가 아님이 확인된 뒤에만 전면 광고를 미리 불러온다 (구독자에겐 광고 요청을 보내지 않음)
+let preloadWanted = false;
+export function allowInterstitialPreload(): void {
+  if (preloadWanted) return;
+  preloadWanted = true;
+  if (nativeReady) loadInterstitial().catch(() => {});
+}
+
 export async function initAds(): Promise<void> {
   if (!admob) {
     console.log('[ads] native module missing - ads disabled');
@@ -154,9 +162,11 @@ export async function initAds(): Promise<void> {
   try {
     await admob.default().initialize();
     nativeReady = true;
-    setTimeout(() => {
-      loadInterstitial().catch((e) => console.warn('[ads] delayed interstitial preload failed:', e));
-    }, 1200);
+    if (preloadWanted) {
+      setTimeout(() => {
+        loadInterstitial().catch((e) => console.warn('[ads] delayed interstitial preload failed:', e));
+      }, 1200);
+    }
     console.log('[ads] 초기화 완료');
   } catch (e) {
     console.warn('[ads] 초기화 실패:', e);

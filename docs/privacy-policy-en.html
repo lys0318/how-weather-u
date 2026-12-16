@@ -111,7 +111,7 @@
   <header>
     <h1>How Weather You · Privacy Policy</h1>
     <div class="subtitle">하우웨더유 개인정보처리방침</div>
-    <div class="meta">Effective: May 19, 2026 · Last updated: December 15, 2026 (switched to approximate location, listed more location recipients and Kakao sign-in, corrected where bookmarks are stored and what is sent to the AI)</div>
+    <div class="meta">Effective: May 19, 2026 · Last updated: December 16, 2026 (disclosed the last location kept on your device for the widget, and clearing on-device history at sign-out)</div>
     <div class="langlink"><a href="./privacy-policy.html">한국어로 보기 →</a></div>
   </header>
 
@@ -132,7 +132,7 @@
       </tr>
       <tr>
         <td>Location</td>
-        <td>Approximate latitude/longitude of your current location (accurate to about 1–2 km; versions before 1.8.10 use precise latitude/longitude). Used for weather lookup and nearby place suggestions and not stored on our servers (exception for the forecast game, see below)</td>
+        <td>Approximate latitude/longitude of your current location (accurate to about 1–2 km; versions before 1.8.10 use precise latitude/longitude). Used for weather lookup and nearby place suggestions and not stored on our servers (only the last location is kept on your device to refresh the home screen widget; exception for the forecast game, see below)</td>
         <td>OS location permission</td>
       </tr>
       <tr>
@@ -276,9 +276,10 @@
     <li><strong>Profile (optional)</strong>: Kept only if you filled it in; deleted immediately with your account on deletion. You can edit or clear it anytime from the profile screen in the App.</li>
     <li><strong>Subscription data</strong>: Kept only if you subscribed; data held by the App and RevenueCat is deleted when you delete your account. However, <em>Google Play's payment and transaction records are retained separately by Google as required by applicable law</em> and cannot be deleted from the App.</li>
     <li><strong>Forecast game records (forecast_guess)</strong>: Kept only if you play; deleted immediately together with your account when you delete it. The grid cell used for scoring is <em>deleted as soon as the result is in</em> (usually the next evening, within 3 days at the latest).</li>
-    <li><strong>Location</strong>: Not stored (used once at request time, then immediately discarded). If you play the forecast game, a grid cell of about 5 km is kept only until scoring, as described above.</li>
+    <li><strong>Location</strong>: Not stored on our servers (used at request time, then discarded). So the home screen widget can refresh its weather without opening the App, only your last approximate location is kept on your device and used only for the widget's weather lookup; it is deleted when you delete your account.
+ If you play the forecast game, a grid cell of about 5 km is kept only until scoring, as described above.</li>
     <li><strong>Bookmarks</strong>: Kept on your device and our server while bookmarked; removing a bookmark deletes it from the server. All bookmarks are also deleted immediately with your account.</li>
-    <li><strong>Local message history</strong>: Kept on your device for 7 days, then auto-deleted (bookmarked messages are kept indefinitely). Deleting your account also removes data stored on your phone.</li>
+    <li><strong>Local message history</strong>: Kept on your device for 7 days, then auto-deleted (bookmarked messages are kept indefinitely). Signing out clears the message history on your phone (bookmarks stay with your account), and deleting your account also removes data stored on your phone.</li>
   </ul>
 
   <h2>5. Advertising</h2>

@@ -11,6 +11,7 @@ import { useFood } from '../hooks/useFood';
 import { useFortune } from '../hooks/useFortune';
 import { runWithGate } from '../hooks/useGenerationGate';
 import { fetchTodayUsage } from '../services/usage';
+import { prettifyError } from '../services/backend';
 import { Preference, PREFERENCE_KO, PREFERENCE_EN, PREFERENCE_EMOJI } from '../constants/weather';
 import AppBanner from '../components/AppBanner';
 import NativeAdCard from '../components/NativeAdCard';
@@ -33,10 +34,10 @@ const PREF_DESC_KEY: Record<Preference, string> = {
 
 export default function MessagingScreen() {
   const { weather } = useWeather();
-  const { message, loading: msgLoading, generate: generateMsg } = useMessage();
-  const { activity, loading: actLoading, generate: generateActivity } = useActivity();
-  const { food, loading: foodLoading, generate: generateFood } = useFood();
-  const { fortune, loading: fortLoading, generate: generateFortune } = useFortune();
+  const { message, loading: msgLoading, error: msgError, generate: generateMsg } = useMessage();
+  const { activity, loading: actLoading, error: actError, generate: generateActivity } = useActivity();
+  const { food, loading: foodLoading, error: foodError, generate: generateFood } = useFood();
+  const { fortune, loading: fortLoading, error: fortError, generate: generateFortune } = useFortune();
   const { t, lang } = useI18n();
   const { isGuest } = useAuth();
   const { isPremium } = usePremium();
@@ -51,8 +52,8 @@ export default function MessagingScreen() {
   // 예보를 이겨라로 받은 '광고 없이 만들기' 남은 횟수
   const [tickets, setTickets] = useState(0);
   const loadTickets = useCallback(() => { fetchTodayUsage().then((u) => { if (u) setTickets(u.tickets); }); }, []);
-  // 생성 전에 생성권을 썼을 수 있어 끝나면 다시 센다
-  const gate = (run: () => Promise<void> | void) => runWithGate(run, undefined, isPremium).finally(loadTickets);
+  // 만들기에 성공하면 생성권을 썼을 수 있어 끝나면 다시 센다
+  const gate = (run: () => Promise<boolean>) => runWithGate(run, undefined, isPremium).finally(loadTickets);
   useEffect(() => { getGenPrefs().then(setGenPrefsState).catch(() => {}); }, []);
   const persistPrefs = (next: GenPrefs) => { setGenPrefsState(next); setGenPrefs(next).catch(() => {}); };
 
@@ -84,7 +85,13 @@ export default function MessagingScreen() {
     setPickerOpen(false);
     if (!weather) return;
     lastInputs.current = { mood: mood.trim() || undefined, situation: situation.trim() || undefined };
-    gate(() => generateMsg(weather, pref, lastInputs.current));
+    const inputs = lastInputs.current;
+    gate(async () => {
+      const ok = await generateMsg(weather, pref, inputs);
+      // 실패하면 적어둔 기분·상황을 되돌려 다시 쓰지 않게
+      if (!ok) { setMood(inputs.mood ?? ''); setSituation(inputs.situation ?? ''); }
+      return ok;
+    });
     setMood(''); setSituation('');
   };
 
@@ -124,6 +131,7 @@ export default function MessagingScreen() {
           {message && (
             <Text style={styles.cardText}>{message.text}</Text>
           )}
+          {msgError && <Text style={styles.errorText}>{prettifyError(msgError, t)}</Text>}
           <TouchableOpacity
             style={[styles.btn, (msgLoading || noWeather) && styles.btnDisabled]}
             onPress={() => { setSelectedPref(undefined); setPickerOpen(true); }}
@@ -148,6 +156,7 @@ export default function MessagingScreen() {
           {activity && (
             <Text style={styles.cardText}>{activity.text}</Text>
           )}
+          {actError && <Text style={styles.errorText}>{prettifyError(actError, t)}</Text>}
           <TouchableOpacity
             style={[styles.ghostBtn, (actLoading || noWeather) && styles.btnDisabled]}
             onPress={handleActivity}
@@ -172,6 +181,7 @@ export default function MessagingScreen() {
           {food && (
             <Text style={styles.cardText}>{food.text}</Text>
           )}
+          {foodError && <Text style={styles.errorText}>{prettifyError(foodError, t)}</Text>}
           <TouchableOpacity
             style={[styles.ghostBtn, (foodLoading || noWeather) && styles.btnDisabled]}
             onPress={handleFood}
@@ -199,6 +209,7 @@ export default function MessagingScreen() {
           {fortune && (
             <Text style={styles.cardText}>{fortune.text}</Text>
           )}
+          {fortError && <Text style={styles.errorText}>{prettifyError(fortError, t)}</Text>}
           <TouchableOpacity
             style={[styles.ghostBtn, (fortLoading || noWeather) && styles.btnDisabled]}
             onPress={handleFortune}
@@ -350,6 +361,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   tickets: { fontSize: 13, lineHeight: 19, color: COLORS.emberD, marginBottom: 16 },
+  errorText: { fontSize: 13, lineHeight: 19, color: COLORS.danger, marginBottom: 12 },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: RADII.card,

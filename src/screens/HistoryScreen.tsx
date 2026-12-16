@@ -95,7 +95,7 @@ export default function HistoryScreen() {
   };
 
   const handleBookmarkToggle = async (id: string) => {
-    await toggleBookmark(id);
+    await toggleBookmark(id, cloudBookmarks.some((m) => m.id === id));
     // 토글 결과를 양쪽 상태에 반영
     setMessages((prev) =>
       prev.map((m) => (m.id === id ? { ...m, isBookmarked: !m.isBookmarked } : m))

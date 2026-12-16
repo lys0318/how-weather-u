@@ -40,7 +40,7 @@ src/
 │   └── bookmarks.ts          북마크 클라우드 동기화
 │   ├── tourMap.ts            날씨 맵 데이터·추천 (tour-map 호출, 10분 캐시)
 │   └── appEvent.ts           앱 열림·지도 사용 기록 (app_event, 하루 1행)
-├── contexts/AuthContext.tsx  구글 OAuth (PKCE + WebBrowser/Linking race)
+├── contexts/AuthContext.tsx  구글·카카오 OAuth (실제는 implicit — 토큰이 콜백 URL로 옴, 로그엔 값을 지움 + WebBrowser/Linking race). 로그아웃 시 기기 기록·프로필 캐시 삭제
 ├── constants/weather.ts      WeatherCondition / WeatherInfo / ForecastSlot 타입
 ├── utils/storage.ts          AsyncStorage (메시지/북마크/설정/알림 플래그)
 └── lib/                      supabase.ts, sentry.ts
@@ -53,7 +53,7 @@ supabase/functions/    Edge Functions (Deno)
 ├── generate-message/activity/food/fortune/   AI 생성 (message만 Sonnet, 나머지 Haiku)
 ├── kma-proxy/                기상청 API 대리 호출 (키는 서버에만)
 ├── get-usage/                오늘 사용량 조회 (기록 추가 X)
-└── delete-account/           계정 영구 삭제
+└── delete-account/           계정 영구 삭제 (RevenueCat 고객도 삭제 — secret `revenuecat`, 실패해도 탈퇴는 진행·로그만)
 ├── forecast-game/            예보를 이겨라 (예보 저장·저녁 채점·연속·생성권)
 └── tour-map/                 날씨 맵 (관광공사 장소·집중률 + 서울 실시간 + 격자 날씨, DB 캐시)
 ```

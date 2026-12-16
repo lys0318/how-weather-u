@@ -13,10 +13,13 @@ import {
   NO_PREMIUM,
 } from '../services/purchases';
 import { syncRenewalReminder } from '../services/notification';
+import { allowInterstitialPreload } from '../services/ads';
 import { useAuth } from './AuthContext';
 
 interface PremiumContextValue {
   isPremium: boolean;
+  /** 구독자가 아님이 확인됐을 때만 true — 확인 전엔 광고를 요청하지 않는다 */
+  adsAllowed: boolean;
   /** 다음 결제일·해지 여부 (설정 화면 표시용) */
   premium: PremiumState;
   /** 결제 기능 자체를 쓸 수 있는지 (키 미설정/모듈 없음이면 false → 구독 UI 숨김) */
@@ -29,7 +32,7 @@ const PremiumContext = createContext<PremiumContextValue | null>(null);
 export function usePremium(): PremiumContextValue {
   const ctx = useContext(PremiumContext);
   // Provider 밖에서 쓰여도 앱이 죽지 않도록 안전 기본값 (광고 유지 쪽)
-  if (!ctx) return { isPremium: false, premium: NO_PREMIUM, billingAvailable: false, refresh: async () => {} };
+  if (!ctx) return { isPremium: false, adsAllowed: true, premium: NO_PREMIUM, billingAvailable: false, refresh: async () => {} };
   return ctx;
 }
 
@@ -72,6 +75,10 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [user?.id, loading, refresh]);
 
+  useEffect(() => {
+    if (known && !premium.isPremium) allowInterstitialPreload();
+  }, [known, premium.isPremium]);
+
   // 첫 갱신 2일 전 안내 — 구독 상태가 바뀔 때마다 다시 판단(해지 감지 시 취소)
   useEffect(() => {
     if (!known || !isBillingAvailable()) return;
@@ -80,7 +87,13 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <PremiumContext.Provider
-      value={{ isPremium: premium.isPremium, premium, billingAvailable: isBillingAvailable(), refresh }}
+      value={{
+        isPremium: premium.isPremium,
+        adsAllowed: known && !premium.isPremium,
+        premium,
+        billingAvailable: isBillingAvailable(),
+        refresh,
+      }}
     >
       {children}
     </PremiumContext.Provider>

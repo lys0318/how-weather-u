@@ -7,7 +7,7 @@ interface UseFoodResult {
   food: FoodRecommendation | null;
   loading: boolean;
   error: string | null;
-  generate: (weather: WeatherInfo, prefs?: { cuisine: Cuisine }) => Promise<void>;
+  generate: (weather: WeatherInfo, prefs?: { cuisine: Cuisine }) => Promise<boolean>; // 성공하면 true
 }
 
 export function useFood(): UseFoodResult {
@@ -21,8 +21,10 @@ export function useFood(): UseFoodResult {
     try {
       const result = await generateFood(weather, prefs);
       setFood(result);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : translate('common.genError'));
+      return false;
     } finally {
       setLoading(false);
     }

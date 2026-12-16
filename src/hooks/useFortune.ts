@@ -7,7 +7,7 @@ interface UseFortune {
   fortune: FortuneResult | null;
   loading: boolean;
   error: string | null;
-  generate: (weather: WeatherInfo) => Promise<void>;
+  generate: (weather: WeatherInfo) => Promise<boolean>; // 성공하면 true
 }
 
 export function useFortune(): UseFortune {
@@ -21,8 +21,10 @@ export function useFortune(): UseFortune {
     try {
       const result = await generateFortune(weather);
       setFortune(result);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : translate('common.genError'));
+      return false;
     } finally {
       setLoading(false);
     }

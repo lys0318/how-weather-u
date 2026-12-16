@@ -9,6 +9,9 @@ import { supabase } from '../lib/supabase';
 import { cancelAllNotifications } from '../services/notification';
 import { setUserContext, captureMessage } from '../lib/sentry';
 import { waitForLinkOrReturn } from '../utils/oauthWait';
+import { clearAccountData } from '../utils/storage';
+import { invalidateProfileCache } from '../services/profile';
+import { pushWidget } from '../services/widgetContent';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -32,6 +35,10 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error('useAuth는 AuthProvider 안에서 사용해야 합니다.');
   return ctx;
 }
+
+// 로그인 기록(실패하면 Sentry로도 감)에 토큰·코드 값이 남지 않게 지운다
+const redactUrl = (u: string) =>
+  u.replace(/([?#&](?:access_token|refresh_token|provider_token|provider_refresh_token|code)=)[^&#]+/g, '$1…');
 
 async function createSessionFromUrl(url: string): Promise<Session | null> {
   const { params, errorCode } = QueryParams.getQueryParams(url);
@@ -87,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     const linkingSub = Linking.addEventListener('url', ({ url }) => {
-      log(`[link] ${url.slice(0, 120)}`);
+      log(`[link] ${redactUrl(url).slice(0, 120)}`);
       if (url.includes('access_token') || url.includes('code=') || url.includes('error')) {
         createSessionFromUrl(url)
           .then((s) => log(`[link-session] ${!!s}`))
@@ -97,7 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     Linking.getInitialURL().then((url) => {
       if (url) {
-        log(`[init-url] ${url.slice(0, 100)}`);
+        log(`[init-url] ${redactUrl(url).slice(0, 100)}`);
         if (url.includes('access_token') || url.includes('code=') || url.includes('error')) {
           createSessionFromUrl(url).catch(() => {});
         }
@@ -141,7 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (url.includes('code=') || url.includes('access_token') || url.includes('error')) &&
         linkResolve
       ) {
-        log(`[link-race-hit:${provider}] ${url.slice(0, 80)}`);
+        log(`[link-race-hit:${provider}] ${redactUrl(url).slice(0, 80)}`);
         linkResolve(url);
         linkResolve = null;
       }
@@ -200,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    log(`[winner=browser:${provider}] type=${winner.result.type}` + ('url' in winner.result ? ` url=${winner.result.url?.slice(0, 80)}` : ''));
+    log(`[winner=browser:${provider}] type=${winner.result.type}` + ('url' in winner.result ? ` url=${redactUrl(winner.result.url ?? '').slice(0, 80)}` : ''));
 
     if (winner.result.type === 'success' && winner.result.url) {
       tempLinkSub.remove();
@@ -250,6 +257,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
+    // 같은 폰에서 다른 계정으로 들어와도 이전 계정의 기록·프로필·위젯 고정 메시지가 안 보이게
+    invalidateProfileCache();
+    try { await clearAccountData(); } catch {}
+    pushWidget().catch(() => {});
   }, []);
 
   /**
@@ -284,7 +295,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // 로컬 데이터 정리
     try { await cancelAllNotifications(); } catch {}
+    // 위젯(네이티브 저장소)에 메시지가 남지 않게 날씨 브리핑으로 바꿔 둔 뒤 전부 지운다
+    try { await clearAccountData(); await pushWidget(); } catch {}
     try { await AsyncStorage.clear(); } catch {}
+    invalidateProfileCache();
 
     // 서버 세션도 만료시키고 클라이언트 상태 클리어
     await supabase.auth.signOut();

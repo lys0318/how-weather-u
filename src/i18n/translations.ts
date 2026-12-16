@@ -417,7 +417,7 @@ export const translations = {
       terms: '이용약관',
       privacy: '개인정보처리방침',
       logout: '로그아웃',
-      logoutBody: '로그아웃하시겠어요? 다시 로그인하면 같은 계정으로 들어올 수 있어요.',
+      logoutBody: '로그아웃하시겠어요? 이 폰에 남은 메시지 기록은 지워지고, 북마크는 계정에 남아 다시 로그인하면 볼 수 있어요.',
       deleteAccount: '계정 탈퇴',
       deleting: '탈퇴 처리 중...',
       deleteBody:
@@ -848,7 +848,7 @@ export const translations = {
       terms: 'Terms of Service',
       privacy: 'Privacy Policy',
       logout: 'Sign out',
-      logoutBody: 'Sign out? You can sign back in with the same account anytime.',
+      logoutBody: 'Sign out? Message history on this phone will be cleared. Bookmarks stay with your account and come back when you sign in again.',
       deleteAccount: 'Delete account',
       deleting: 'Deleting...',
       deleteBody:

@@ -7,7 +7,7 @@ interface UseActivityResult {
   activity: ActivityRecommendation | null;
   loading: boolean;
   error: string | null;
-  generate: (weather: WeatherInfo, prefs?: { place: Place; social: Social }) => Promise<void>;
+  generate: (weather: WeatherInfo, prefs?: { place: Place; social: Social }) => Promise<boolean>; // 성공하면 true
 }
 
 export function useActivity(): UseActivityResult {
@@ -21,8 +21,10 @@ export function useActivity(): UseActivityResult {
     try {
       const result = await generateActivity(weather, prefs);
       setActivity(result);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : translate('common.genError'));
+      return false;
     } finally {
       setLoading(false);
     }

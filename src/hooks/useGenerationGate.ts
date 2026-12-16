@@ -26,10 +26,12 @@ export async function checkGenerationGate(): Promise<{
  * 게이팅 체크 → (필요 시) 전면광고 → callback 실행
  * 남용 상한 도달 시 onCapped 호출 후 종료.
  * isPremium=true(구독자)면 광고 없이 바로 실행.
- * 광고가 나올 차례에 '광고 없이 만들기'(예보 맞히기 보상)가 있으면 1회 쓰고 넘어간다.
+ * 광고가 나올 차례에 '광고 없이 만들기'(예보 맞히기 보상)가 있으면 광고 없이 만들고,
+ * 만들기에 성공했을 때만 1회 쓴다 (callback이 false를 돌려주면 실패로 보고 그대로 둔다).
+ * 끝나면(생성권 차감까지) resolve.
  */
 export async function runWithGate(
-  callback: () => Promise<void> | void,
+  callback: () => Promise<boolean | void> | boolean | void,
   onCapped?: () => void,
   isPremium = false,
 ): Promise<void> {
@@ -38,6 +40,13 @@ export async function runWithGate(
     onCapped?.();
     return;
   }
-  const noAd = isPremium || skipAd || (tickets > 0 && await spendTicket());
-  await showInterstitialThenRun(() => { callback(); }, noAd);
+  // shortcut: 1장 남았을 때 연달아 누르면 둘 다 광고 없이 지나갈 수 있음, 악용이 보이면 서버에서 예약 차감으로
+  const useTicket = !isPremium && !skipAd && tickets > 0;
+  await new Promise<void>((done) => {
+    showInterstitialThenRun(() => {
+      (async () => {
+        if ((await callback()) !== false && useTicket) await spendTicket();
+      })().catch(() => {}).finally(done);
+    }, isPremium || skipAd || useTicket);
+  });
 }

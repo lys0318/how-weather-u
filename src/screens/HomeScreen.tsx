@@ -63,6 +63,7 @@ import SkyBackground, { getSkyKind, getPaperTint } from '../components/SkyBackgr
 import WeatherAnimation from '../components/WeatherAnimation';
 import { useFocusEffect } from '@react-navigation/native';
 import { setStatusBarStyle } from 'expo-status-bar';
+import { prettifyError } from '../services/backend';
 
 const PREF_ORDER: Preference[] = ['comfort', 'cheer', 'advice'];
 const PREF_DESC_KEY: Record<Preference, string> = {
@@ -76,21 +77,6 @@ const LOADING_KEYS = [
   'home.loading4', 'home.loading5', 'home.loading6',
 ];
 
-type TFn = (key: string, vars?: Record<string, string | number>) => string;
-
-function isLimitError(raw: string | null): boolean {
-  if (!raw) return false;
-  return raw.includes('한도') || raw.includes('LIMIT') || raw.includes('limit');
-}
-function prettifyError(raw: string | null, t: TFn): string | null {
-  if (!raw) return null;
-  if (isLimitError(raw)) return t('errors.limit');
-  if (raw.includes('Network') || raw.includes('네트워크') || raw.includes('fetch')) return t('errors.network');
-  if (raw.includes('401') || raw.includes('인증')) return t('errors.auth');
-  if (raw.includes('429')) return t('errors.tooFast');
-  if (raw.includes('500') || raw.includes('Claude') || raw.includes('서버')) return t('errors.server');
-  return raw;
-}
 
 export default function HomeScreen() {
   const {

@@ -134,8 +134,13 @@ Deno.serve(async (req) => {
   }
 
   try {
-    // 로그인 없이 부른다 — 입력이 없고, 이미 채점된 것은 건드리지 않아 여러 번 불려도 결과가 같다
-    if (body.action === 'grade') return json({ graded: await gradeDue() });
+    // pg_cron만 부른다 — 예약 작업이 보내는 비밀값을 DB(Vault)에서 확인 (008 마이그레이션).
+    // 결과는 여러 번 불려도 같지만, 아무나 반복 호출해 기상청 호출량을 쓰지 못하게 막는다.
+    if (body.action === 'grade') {
+      const { data: ok } = await supabaseAdmin.rpc('is_cron_secret', { s: req.headers.get('x-cron-secret') ?? '' });
+      if (ok !== true) return json({ error: '권한이 없습니다' }, 403);
+      return json({ graded: await gradeDue() });
+    }
 
     const user = await requireUser(req).catch(() => null);
     if (!user) return json({ error: '로그인이 필요합니다' }, 401);

@@ -7,7 +7,7 @@ interface UseMessageResult {
   message: GeneratedMessage | null;
   loading: boolean;
   error: string | null;
-  generate: (weather: WeatherInfo, preference: Preference, extras?: MsgInputs) => Promise<void>;
+  generate: (weather: WeatherInfo, preference: Preference, extras?: MsgInputs) => Promise<boolean>; // 성공하면 true
 }
 
 export function useMessage(): UseMessageResult {
@@ -35,8 +35,10 @@ export function useMessage(): UseMessageResult {
     try {
       const result = await generateMessage(ctx);
       setMessage(result);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : translate('common.genError'));
+      return false;
     } finally {
       setLoading(false);
     }
