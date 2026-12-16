@@ -1,18 +1,30 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { getNotificationsEnabled, getNotifSlots, NotifSlot } from '../utils/storage';
+import { getNotificationsEnabled, getNotifSlots, NotifSlot, getNotifTimes, SlotTime } from '../utils/storage';
 import { translate, getCurrentLang } from '../i18n';
-import { WeatherInfo, MONTH_EN_SHORT } from '../constants/weather';
+import { WeatherInfo, MONTH_EN_SHORT, commuteSlot, isWetSlot, isSnowSlot } from '../constants/weather';
 import { buildBriefLine } from './brief';
 import { fetchTopPick, ymdFor, crowdLevel, Recommendation } from './tourMap';
 import { getLastCoords } from '../utils/storage';
 
-// 시간대별 발송 시각 (문구는 현재 언어로 translate)
-export const SLOT_CONFIG: Record<NotifSlot, { hour: number; minute: number }> = {
+// 시간대별 기본 발송 시각 — 아침·저녁(=퇴근)은 설정에서 바꿀 수 있다 (getSlotTimes)
+export const SLOT_CONFIG: Record<NotifSlot, SlotTime> = {
   morning: { hour: 7, minute: 0 },
   lunch: { hour: 12, minute: 30 },
   evening: { hour: 19, minute: 0 },
 };
+// 설정에서 고를 수 있는 범위 (30분 단위)
+export const SLOT_RANGE: Partial<Record<NotifSlot, { min: number; max: number }>> = {
+  morning: { min: 5 * 60, max: 10 * 60 + 30 },
+  evening: { min: 16 * 60, max: 22 * 60 },
+};
+
+export async function getSlotTimes(): Promise<Record<NotifSlot, SlotTime>> {
+  return { ...SLOT_CONFIG, ...(await getNotifTimes()) };
+}
+
+export const formatSlotTime = (t: SlotTime) =>
+  `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
 
 // 슬롯별 알림 제목/본문 i18n 키
 const SLOT_TEXT_KEY: Record<NotifSlot, { title: string; body: string }> = {
@@ -22,22 +34,32 @@ const SLOT_TEXT_KEY: Record<NotifSlot, { title: string; body: string }> = {
 };
 
 // 날씨 기반 아침 브리핑 본문 (옷차림 + 우산 한 방에) — 본문 로직은 위젯과 공유(brief.ts)
-function buildBriefContent(weather: WeatherInfo, slot: NotifSlot): { title: string; body: string } {
+function buildBriefContent(weather: WeatherInfo, hour: number): { title: string; body: string } {
   const title = `${translate('common.appName')} ${weather.emoji}`;
-  const body = buildBriefLine(weather, SLOT_CONFIG[slot].hour);
+  const body = buildBriefLine(weather, hour);
   return { title, body };
+}
+
+/** 아침 알림에 붙일 퇴근길 비·눈 한 줄. 그 시각에 비·눈 소식이 없거나 예보 밖이면 null. */
+function commuteLine(weather: WeatherInfo, times: Record<NotifSlot, SlotTime>): string | null {
+  const slots = (weather.hourly?.length ? weather.hourly : weather.forecast) ?? [];
+  const d = new Date();
+  const s = commuteSlot(slots, { hour: d.getHours(), minute: d.getMinutes() }, times.morning, times.evening);
+  if (!s || !isWetSlot(s)) return null;
+  const pct = Math.round(s.pop * 100);
+  const key = isSnowSlot(s) ? 'notif.commuteSnow' : 'notif.commuteRain';
+  return translate(pct > 0 ? key : `${key}NoPct`, { time: formatSlotTime(times.evening), pct });
 }
 
 /**
  * 아침 알림에 붙일 '가기 좋은 곳' — 알림이 나갈 날 기준으로 고른다.
  * 백그라운드 갱신 시간이 짧아 4초 안에 못 받으면 빼고 예약한다.
  */
-async function morningPick(): Promise<Recommendation | null> {
+async function morningPick({ hour, minute }: SlotTime): Promise<Recommendation | null> {
   try {
     const c = await getLastCoords();
     if (!c) return null;
     const now = new Date();
-    const { hour, minute } = SLOT_CONFIG.morning;
     const passed = now.getHours() * 60 + now.getMinutes() >= hour * 60 + minute;
     return await Promise.race([
       fetchTopPick(c.lat, c.lon, ymdFor(passed ? 'tomorrow' : 'today')),
@@ -173,10 +195,12 @@ export async function sendBriefPreview(weather?: WeatherInfo): Promise<void> {
   const h = new Date().getHours();
   const slot: NotifSlot = h < 11 ? 'morning' : h < 16 ? 'lunch' : 'evening';
   const content = weather
-    ? buildBriefContent(weather, slot)
+    ? buildBriefContent(weather, h)
     : { title: `${translate('common.appName')} 🌤️`, body: translate('notif.testBody') };
+  // 아침 알림 미리보기엔 퇴근길 줄도 (그 시각에 비·눈 소식이 있을 때만)
+  const commute = slot === 'morning' && weather ? commuteLine(weather, await getSlotTimes()) : null;
   await Notifications.scheduleNotificationAsync({
-    content: { title: content.title, body: content.body, sound: false },
+    content: { title: content.title, body: commute ? `${content.body}\n${commute}` : content.body, sound: false },
     trigger: null, // 즉시
   });
 }
@@ -205,30 +229,34 @@ let schedulingLock: Promise<void> | null = null;
  * - 호출 전 기존 예약은 모두 취소
  */
 export async function scheduleSlotNotifications(slots: NotifSlot[], weather?: WeatherInfo): Promise<void> {
-  if (schedulingLock) {
+  // 겹치면 앞 작업이 끝난 뒤 차례로 돈다 — 건너뛰면 시각을 연달아 바꿀 때 마지막 값이 예약되지 않음.
+  // 한 번에 하나만 돌고 매번 다 지운 뒤 예약하므로 중복 알림은 생기지 않는다.
+  while (schedulingLock) {
     try { await schedulingLock; } catch {}
-    return;
   }
 
   schedulingLock = (async () => {
+    const times = await getSlotTimes();
     // 추천을 먼저 받는다 — 지운 뒤 기다리다 백그라운드 작업이 끊기면 알림이 비어버린다
-    const pick = slots.includes('morning') ? await morningPick() : null;
+    const pick = slots.includes('morning') ? await morningPick(times.morning) : null;
     await cancelSlotNotifications();
     if (slots.length === 0) return;
 
     for (const slot of slots) {
-      const cfg = SLOT_CONFIG[slot];
+      const cfg = times[slot];
       if (!cfg) continue;
       // 날씨 있으면 옷차림+우산 브리핑, 없으면 기존 정적 문구
       const content = weather
-        ? buildBriefContent(weather, slot)
+        ? buildBriefContent(weather, cfg.hour)
         : { title: translate(SLOT_TEXT_KEY[slot].title), body: translate(SLOT_TEXT_KEY[slot].body) };
       const withPick = slot === 'morning' && pick;
+      const commute = slot === 'morning' && weather ? commuteLine(weather, times) : null;
+      const body = [content.body, commute, withPick ? pickLine(pick) : null].filter(Boolean).join('\n');
       try {
         await Notifications.scheduleNotificationAsync({
           content: {
             title: content.title,
-            body: withPick ? `${content.body}\n${pickLine(pick)}` : content.body,
+            body,
             sound: false,
             // 누르면 지도 탭에서 이 장소를 연다 (App.tsx)
             data: withPick ? { screen: 'Map', focus: pick.place } : {},

@@ -200,6 +200,32 @@ export function isSnowSlot(s: { condition: WeatherCondition; temp: number }): bo
   return s.condition === 'snow' || (s.temp <= 0 && !['rain', 'drizzle', 'thunderstorm'].includes(s.condition));
 }
 
+/**
+ * 아침 알림에 붙일 '퇴근길' 예보 칸 — 다음 아침 알림이 나가는 날의 퇴근 시각 슬롯.
+ * 슬롯엔 시(hour)만 있어 '지금 시각부터 몇 시간 뒤'로 찾는다. 예보(~24h) 밖이면 null.
+ * 3시간 간격(해외)이면 1시간 안쪽의 가장 가까운 칸.
+ */
+type HM = { hour: number; minute: number };
+export function commuteSlot<T extends { hour: number }>(slots: T[], now: HM, morning: HM, commute: HM): T | null {
+  const min = (t: HM) => t.hour * 60 + t.minute;
+  const toMorning = (min(morning) - min(now) + 1440) % 1440 || 1440; // 지금이 알림 시각이면 다음 날 것
+  const toCommute = toMorning + ((min(commute) - min(morning) + 1440) % 1440);
+  const target = Math.floor((toCommute + now.minute) / 60); // now.hour 기준 몇 시간 뒤 칸
+  if (target > 23) return null;
+  let best: T | null = null;
+  let bestGap = 2;
+  for (const s of slots) {
+    const gap = Math.abs((s.hour - now.hour + 24) % 24 - target);
+    if (gap < bestGap) { best = s; bestGap = gap; }
+  }
+  return best;
+}
+
+/** 비·눈 소식으로 칠 칸인지 — 우산 판정(computeUmbrella)과 같은 기준 */
+export function isWetSlot(s: { condition: WeatherCondition; pop: number }): boolean {
+  return ['rain', 'drizzle', 'thunderstorm', 'snow'].includes(s.condition) || s.pop >= 0.3;
+}
+
 /** 우산 필요 여부 — 지금 비·눈/향후 12시간 예보 기반 (hourly 1h 우선, forecast 폴백) */
 export function computeUmbrella(weather: WeatherInfo, currentHour: number): UmbrellaInfo {
   // 1) 지금 비·눈이 오는 중

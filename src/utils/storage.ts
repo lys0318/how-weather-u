@@ -14,6 +14,7 @@ const KEYS = {
   BOOKMARKS: 'bookmarks',
   NOTIFICATIONS_ENABLED: 'notificationsEnabled', // 푸시 알림 켬/끔
   NOTIF_SLOTS: 'notifSlots',                     // 받을 시간대 (아침/점심/저녁)
+  NOTIF_TIMES: 'notifTimes',                     // 사용자가 바꾼 알림 시각 (아침·저녁=퇴근)
   GUIDE_DISMISSED: 'guideDismissedDate',         // 사용 안내 '오늘 하루 안 보기' 날짜
   GEN_PREFS: 'genPrefs',                          // 생성 시 칩 선택 기본값 (실내외/혼자같이/요리종류)
   PROFILE_PROMPTED: 'profilePrompted',            // 로그인 후 프로필 작성 1회 유도 여부
@@ -78,6 +79,28 @@ export async function getNotifSlots(): Promise<NotifSlot[]> {
 }
 export async function setNotifSlots(slots: NotifSlot[]): Promise<void> {
   await AsyncStorage.setItem(KEYS.NOTIF_SLOTS, JSON.stringify(slots));
+}
+
+// 시간대별 알림 시각 — 바꾼 것만 저장, 나머지는 기본값(notification.ts의 SLOT_CONFIG)
+export type SlotTime = { hour: number; minute: number };
+export async function getNotifTimes(): Promise<Partial<Record<NotifSlot, SlotTime>>> {
+  try {
+    const v = JSON.parse((await AsyncStorage.getItem(KEYS.NOTIF_TIMES)) ?? '{}');
+    const out: Partial<Record<NotifSlot, SlotTime>> = {};
+    for (const s of DEFAULT_SLOTS) {
+      const t = v?.[s];
+      if (Number.isInteger(t?.hour) && t.hour >= 0 && t.hour <= 23 && (t.minute === 0 || t.minute === 30)) {
+        out[s] = { hour: t.hour, minute: t.minute };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+export async function setNotifTime(slot: NotifSlot, time: SlotTime): Promise<void> {
+  const cur = await getNotifTimes();
+  await AsyncStorage.setItem(KEYS.NOTIF_TIMES, JSON.stringify({ ...cur, [slot]: time }));
 }
 
 // ─── 온보딩 ────────────────────────────────────────────

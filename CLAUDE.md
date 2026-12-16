@@ -88,6 +88,7 @@ supabase/functions/    Edge Functions (Deno)
 
 ### 알림
 - 고른 시간대(아침 7:00·점심 12:30·저녁 19:00)마다 DAILY 트리거 1개씩 예약 (`scheduleSlotNotifications`), 날씨가 갱신되면 본문을 바꿔 다시 예약
+- 아침·저녁 시각은 설정에서 30분 단위로 바꿈 (1.8.13~, `getSlotTimes`). 저녁 시각 = 퇴근 시각 — 아침 알림에 그 시각 비·눈 소식 한 줄 (`commuteSlot`, 확인: `node src/constants/commute.check.mjs`). 예보가 ~24h라 전날 퇴근 시각 이후에 다시 예약돼야(백그라운드 1시간 주기·앱 열기) 붙는다
 - 동시 호출 방지 락(`schedulingLock`)으로 중복 알림 버그 방지
 - `notificationsEnabled` 플래그 false면 자동 재예약 안 함
 
@@ -120,36 +121,12 @@ cd android && ./gradlew clean bundleRelease
 - **AdMob manifest 충돌**: `tools:replace="android:value"`로 라이브러리 기본값 덮어씀.
 - **크래시 디버깅**: 네이티브 초기 크래시는 Sentry로 안 잡힘(JS 로드 전). ADB logcat 사용:
   `adb logcat -d | grep -A 20 "FATAL EXCEPTION"`
-- **네이버 지도 네이티브 설정은 android/에만 있음(gitignore)**: 새로 클론하면 두 곳을 직접 넣어야 함.
-  `android/build.gradle`의 allprojects에 `maven { url 'https://repository.map.naver.com/archive/maven' }`,
-  `AndroidManifest.xml`에 `<meta-data android:name="com.naver.maps.map.NCP_KEY_ID" android:value="qrrdxohhkv"/>`
-  (NCP Maps Application의 Client ID. 패키지명 `com.howweatheryou.app`로 제한되는 공개 식별자)
-- **R8(난독화·최적화) 켜져 있음 — 1.8.6부터, android/에만 있음(gitignore)**: Play Console 'DEX 코드 최적화 기준점 미만(난독화 2%)' 경고 대응.
-  새로 클론하면 직접 넣어야 함:
-  `android/gradle.properties`에 `android.enableMinifyInReleaseBuilds=true`,
-  `android/app/proguard-rules.pro`에 아래 규칙 (빠지면 실제로 깨졌던 것들):
-  ```
-  -keep class com.howweatheryou.app.** { *; }                      # 위젯·WidgetBridge (manifest/RN이 이름으로 찾음)
-  -keepattributes SourceFile,LineNumberTable
-  -keep class expo.modules.adapters.react.apploader.** { *; }      # 지우면 백그라운드 위젯/알림 갱신 불가 (ClassNotFound)
-  -keepclassmembers class * implements java.io.Serializable {      # 지우면 expo 알림 예약 전부 실패 (NotSerializableException)
-      static final long serialVersionUID;
-      private static final java.io.ObjectStreamField[] serialPersistentFields;
-      private void writeObject(java.io.ObjectOutputStream);
-      private void readObject(java.io.ObjectInputStream);
-      java.lang.Object writeReplace();
-      java.lang.Object readResolve();
-  }
-  -keep class expo.modules.notifications.** { *; }                  # 기기에 직렬화 저장된 예약 알림을 업데이트 후에도 읽기 위해
-  ```
-  새 네이티브 라이브러리를 넣으면 R8 빌드로 에뮬레이터에서 알림 예약·발송, 날씨, 지도, 광고를 꼭 확인할 것.
-- **화면 방향·상태바 설정도 android/에만 있음(gitignore) — 1.8.8부터**: Play Console '대형 화면 방향 제한 삭제'·'지원 중단된 더 넓은 화면 API' 권장 대응.
-  새로 클론하면 `AndroidManifest.xml`의 MainActivity에서 `android:screenOrientation`을 빼고 configChanges에 `smallestScreenSize`를 넣고,
-  `styles.xml`의 `android:statusBarColor`를 지우고, `MainActivity.kt`의 `onCreate`/`onConfigurationChanged`에서
-  `smallestScreenWidthDp < 600`일 때만 `requestedOrientation = SCREEN_ORIENTATION_PORTRAIT`(아니면 `UNSPECIFIED`)로 둔다.
-  본문 폭은 `theme.ts`의 `WIDE`로 제한 — 새 화면을 만들면 본문 컨테이너에 같이 넣을 것.
-- **정확한 위치 권한 제거도 android/에만 있음(gitignore) — 1.8.10부터**: `expo-location`이 자기 매니페스트로 `ACCESS_FINE_LOCATION`을 넣으므로 줄을 지우는 것만으로는 안 빠진다.
-  `AndroidManifest.xml`에 `<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>` 필요 (`app.json`의 `blockedPermissions`는 prebuild용).
+- **`android/`는 저장소에 포함 (2026-12부터)**: 위젯·네이버 지도·R8·화면 방향·위치 권한 등 네이티브 커스텀이 모두 여기 있다.
+  **서명 비밀번호(`MYAPP_UPLOAD_*` 4줄)는 `~/.gradle/gradle.properties`에만** 두고 키스토어(`*.jks`)는 git 제외 — 저장소가 공개라 `android/gradle.properties`에 다시 넣지 말 것. 키스토어·비밀번호는 git 밖에 다중 백업.
+  - 네이버 지도: `android/build.gradle`의 maven 저장소 + manifest `NCP_KEY_ID` (패키지명으로 제한되는 공개 식별자)
+  - R8(1.8.6~, Play 'DEX 난독화 2%' 경고 대응): `proguard-rules.pro` 규칙을 지우면 실제로 깨졌던 것 — 위젯 클래스, `apploader`(백그라운드 위젯·알림 갱신), Serializable(알림 예약 전부 실패), `expo.modules.notifications`(기존 예약 알림 읽기). 새 네이티브 라이브러리를 넣으면 R8 빌드로 에뮬레이터에서 알림 예약·발송, 날씨, 지도, 광고를 꼭 확인할 것.
+  - 화면 방향(1.8.8~, Play 대형 화면 권장): `MainActivity.kt`에서 `smallestScreenWidthDp < 600`일 때만 세로 고정, `styles.xml`에 `statusBarColor` 없음. 본문 폭은 `theme.ts`의 `WIDE` — 새 화면 본문에도 넣을 것.
+  - 정확한 위치 권한 제거(1.8.10~): `expo-location`이 넣는 `ACCESS_FINE_LOCATION`을 manifest에서 `tools:node="remove"`로 뺌 (`app.json`의 `blockedPermissions`는 prebuild용).
 - **`npm audit fix` 금지**: `react-native` 안에 다른 버전(0.89)의 react-native를 하나 더 설치함 (2026-12 확인). 패치는 `npx expo install --fix`로만.
 - **prebuild 주의**: android 폴더에 커스텀(AdMob meta-data, AD_ID 권한, 인텐트 필터) 있어서 `expo prebuild` 재실행 시 덮어쓰기 위험. 직접 수정 선호.
 

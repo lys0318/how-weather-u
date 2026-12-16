@@ -17,6 +17,8 @@ import {
   getNotifSlots,
   setNotifSlots,
   NotifSlot,
+  SlotTime,
+  setNotifTime,
 } from '../utils/storage';
 import WidgetSetupModal from '../components/WidgetSetupModal';
 import {
@@ -27,6 +29,9 @@ import {
   refreshNotificationsIfNeeded,
   sendBriefPreview,
   SLOT_CONFIG,
+  SLOT_RANGE,
+  getSlotTimes,
+  formatSlotTime,
 } from '../services/notification';
 import { openStoreListing } from '../services/review';
 import { useAuth } from '../contexts/AuthContext';
@@ -69,6 +74,8 @@ export default function SettingsScreen() {
   const [notifToggling, setNotifToggling] = useState(false);
   // 선택된 시간대 (아침/점심/저녁)
   const [slots, setSlots] = useState<NotifSlot[]>(['morning', 'lunch', 'evening']);
+  // 시간대별 알림 시각 (아침·저녁은 바꿀 수 있음)
+  const [times, setTimes] = useState<Record<NotifSlot, SlotTime>>(SLOT_CONFIG);
 
   const userName =
     user?.user_metadata?.full_name ||
@@ -182,12 +189,14 @@ export default function SettingsScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const [enabled, savedSlots] = await Promise.all([
+        const [enabled, savedSlots, savedTimes] = await Promise.all([
           getNotificationsEnabled(),
           getNotifSlots(),
+          getSlotTimes(),
         ]);
         setNotifEnabled(enabled);
         setSlots(savedSlots);
+        setTimes(savedTimes);
         await refreshNotificationsIfNeeded();
       } catch {}
     })();
@@ -273,6 +282,19 @@ export default function SettingsScreen() {
     if (notifEnabled) {
       await scheduleSlotNotifications(next, weather ?? undefined);
     }
+  };
+
+  /** 아침·저녁(퇴근) 알림 시각을 30분 단위로 옮긴다 */
+  const shiftTime = async (slot: NotifSlot, delta: number) => {
+    const range = SLOT_RANGE[slot];
+    if (!range) return;
+    const cur = times[slot].hour * 60 + times[slot].minute;
+    const m = Math.min(range.max, Math.max(range.min, cur + delta));
+    if (m === cur) return;
+    const next = { hour: Math.floor(m / 60), minute: m % 60 };
+    setTimes((prev) => ({ ...prev, [slot]: next }));
+    await setNotifTime(slot, next);
+    if (notifEnabled) await scheduleSlotNotifications(slots, weather ?? undefined);
   };
 
   // 피드백 / 버그 신고 (Google Forms)
@@ -458,10 +480,7 @@ export default function SettingsScreen() {
           <View style={styles.slotsRow}>
             {(['morning', 'lunch', 'evening'] as NotifSlot[]).map((s) => {
               const active = slots.includes(s);
-              const cfg = SLOT_CONFIG[s];
-              const timeLabel = `${cfg.hour.toString().padStart(2, '0')}:${cfg.minute
-                .toString()
-                .padStart(2, '0')}`;
+              const timeLabel = formatSlotTime(times[s]);
               return (
                 <TouchableOpacity
                   key={s}
@@ -482,6 +501,38 @@ export default function SettingsScreen() {
           {slots.length === 0 && (
             <Text style={styles.slotsWarn}>{t('settings.slotsWarn')}</Text>
           )}
+          {(['morning', 'evening'] as NotifSlot[]).map((s) => {
+            const range = SLOT_RANGE[s]!;
+            const m = times[s].hour * 60 + times[s].minute;
+            const label = t(s === 'morning' ? 'settings.timeMorning' : 'settings.timeEvening');
+            return (
+              <View key={s} style={styles.timeRow}>
+                <Text style={styles.timeLabel}>{label}</Text>
+                <TouchableOpacity
+                  style={styles.timeBtn}
+                  onPress={() => shiftTime(s, -30)}
+                  disabled={m <= range.min}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('settings.timeEarlier', { label })}
+                  hitSlop={8}
+                >
+                  <Text style={[styles.timeBtnText, m <= range.min && styles.timeBtnOff]}>‹</Text>
+                </TouchableOpacity>
+                <Text style={styles.timeValue}>{formatSlotTime(times[s])}</Text>
+                <TouchableOpacity
+                  style={styles.timeBtn}
+                  onPress={() => shiftTime(s, 30)}
+                  disabled={m >= range.max}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('settings.timeLater', { label })}
+                  hitSlop={8}
+                >
+                  <Text style={[styles.timeBtnText, m >= range.max && styles.timeBtnOff]}>›</Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+          <Text style={styles.timeHint}>{t('settings.timeHint')}</Text>
         </View>
       )}
 
@@ -556,7 +607,7 @@ export default function SettingsScreen() {
       {/* 앱 정보 */}
       <View style={styles.appInfo}>
         <Text style={styles.appName}>하우웨더유</Text>
-        <Text style={styles.appVersion}>v1.8.12</Text>
+        <Text style={styles.appVersion}>v1.8.13</Text>
       </View>
       </ScrollView>
       <ProfileEditor visible={profileOpen} onClose={() => setProfileOpen(false)} />
@@ -695,6 +746,13 @@ const styles = StyleSheet.create({
   slotChipTime: { fontFamily: FONTS.mono, color: COLORS.ink3, fontSize: 10.5 },
   slotChipTimeActive: { color: COLORS.ember },
   slotsWarn: { color: COLORS.danger, fontSize: 12, marginTop: 10, textAlign: 'center' },
+  timeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
+  timeLabel: { flex: 1, color: COLORS.ink2, fontSize: 13.5 },
+  timeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paper, borderWidth: 1, borderColor: COLORS.line },
+  timeBtnText: { color: COLORS.ember, fontSize: 20, lineHeight: 22, fontWeight: '600' },
+  timeBtnOff: { color: COLORS.line },
+  timeValue: { fontFamily: FONTS.mono, color: COLORS.ink, fontSize: 15, width: 64, textAlign: 'center' },
+  timeHint: { color: COLORS.ink3, fontSize: 12, lineHeight: 17, marginTop: 10 },
   feedbackButton: {
     backgroundColor: COLORS.card,
     borderRadius: RADII.card,
