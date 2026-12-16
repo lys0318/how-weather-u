@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { WeatherInfo, outfitFor } from '../constants/weather';
-import { COLORS, FONTS, RADII } from '../constants/theme';
+import { COLORS, FONTS } from '../constants/theme';
 import { useI18n } from '../i18n';
 
 interface Props {

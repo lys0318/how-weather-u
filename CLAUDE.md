@@ -20,18 +20,18 @@
 ```
 src/
 ├── screens/          화면 컴포넌트
-│   ├── HomeScreen.tsx        메인 (날씨/브리핑/메시지/오늘 가기 좋은 곳) ★가장 큼
+│   ├── HomeScreen.tsx        메인 (날씨/브리핑/메시지/오늘 가기 좋은 곳) ★가장 큼 — 모달 3개는 components/HomeModals.tsx
 │   ├── MapScreen.tsx         날씨 맵 (네이버 지도)
 │   ├── MessagingScreen.tsx   활동/음식/운세 추천
 │   ├── HistoryScreen.tsx     메시지 기록 + 북마크 (로컬 7일 + 클라우드)
 │   ├── SettingsScreen.tsx    알림 토글/피드백/로그아웃/탈퇴
 │   ├── LoginScreen.tsx       카카오/구글 로그인 + 게스트
 │   └── PermissionSetupScreen.tsx  위치/알림 권한 온보딩
-├── hooks/            useMessage / useActivity / useFood / useFortune / useWeather / useGenerationGate
+├── hooks/            useMessage / useGenerator(활동·음식·운세 공용) / useWeather / useGenerationGate
 ├── services/         비즈니스 로직
 │   ├── weather.ts            날씨 진입점 (KMA 우선 → OpenWeather 폴백)
 │   ├── kma.ts                기상청 API (격자 변환 + 실황/예보 파싱)
-│   ├── message/activity/food.ts   Edge Function 호출 래퍼
+│   ├── message.ts / recommendation.ts(활동·음식) / fortune.ts   Edge Function 호출 래퍼
 │   ├── backend.ts            Edge Function 공통 fetch + LimitExceededError
 │   ├── usage.ts              오늘 사용량 조회
 │   ├── ads.ts                AdMob 전면광고 (graceful degrade)
@@ -76,7 +76,7 @@ supabase/functions/    Edge Functions (Deno)
 - `tour-map` 한 함수가 원본 API(관광공사·기상청·서울 도시데이터)를 모두 부르고 DB에 캐시. 앱은 이 함수만 호출
 - 혼잡: 관광공사 집중률 예측(시군구·일 단위) + 서울 121곳은 '오늘'이면 실시간(`seoul_area`, 10분 캐시). 장소와는 이름으로 매칭(`nameScore`)
 - 홈 '오늘 가기 좋은 곳' 카드·아침 알림 한 줄이 같은 추천(`recommendPlaces`)을 씀. 누르면 지도 탭 `focus` 파라미터로 장소를 연다
-- 실사용 측정: `app_event`(open/map, KST 하루 1행). AI 생성만 보려면 `usage_log`
+- 실사용 측정: `app_event`(KST 하루 1행/이벤트 — open·map, 누른 것: pick=가기 좋은 곳 카드·share·letter=편지 전체 보기·notif=알림으로 열기). AI 생성만 보려면 `usage_log`
 
 ### 예보를 이겨라 (내일 낮 최고기온이 예보보다 높다/낮다)
 - `forecast-game` 한 함수(state/guess/use_ticket/grade) + `forecast_guess` 표. 앱은 `ForecastGameCard`(홈), 한국만
@@ -112,7 +112,8 @@ cd android && ./gradlew clean bundleRelease
 
 - **버전 올릴 때**: `android/app/build.gradle`의 versionCode/versionName + `app.json`의 version/versionCode + `SettingsScreen.tsx` 표시 버전, 3곳 동시
 - **Edge Function 배포**: `SUPABASE_ACCESS_TOKEN=... npx supabase functions deploy <name> --project-ref uxjpsnkecvztwlcbwwuq --no-verify-jwt`
-- **DB 마이그레이션**: Supabase Management API 또는 대시보드 SQL Editor (`supabase/migrations/`)
+- **DB 마이그레이션**: Supabase Management API 또는 대시보드 SQL Editor (`supabase/migrations/`, 번호 순서대로. 대시보드에서 직접 바꾸면 파일에도 남길 것)
+- **lint**: `npm run lint` (ESLint 9 flat config `eslint.config.js`, 서식은 prettier 별도). 오류 0 유지, 경고는 any·exhaustive-deps 위주
 
 ## 주의사항 (과거 트러블)
 
@@ -132,9 +133,6 @@ cd android && ./gradlew clean bundleRelease
 
 ## 알려진 개선 여지 (출시 후 정리 권장)
 
-- 중복: `useActivity`≈`useFood`, `activity.ts`≈`food.ts` → 제네릭 팩토리로 통합 가능
-- `HomeScreen.tsx`(1200줄대) → 공유/모달 분리
-- ESLint v9 flat config 마이그레이션 (현재 lint 미작동)
 - 구글 로그인 → 네이티브 `@react-native-google-signin`으로 UX 개선
 - 네이버 지도 라이브러리 크래시(`getChildAt` IndexOutOfBounds): Play 테스트 로봇에서만 2회, 최신 2.11.1에도 같은 코드라 업데이트로 해결 안 됨
 

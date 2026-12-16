@@ -6,6 +6,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { getLastCoords, getCachedPick, setCachedPick } from '../utils/storage';
 import { fetchTopPick, ymdFor, crowdLevel, CROWD_COLOR, distanceLabel, Recommendation } from '../services/tourMap';
 import { isInKorea } from '../services/kma';
+import { logAppEvent } from '../services/appEvent';
 import { CONDITION_META } from '../constants/weather';
 import { COLORS, FONTS } from '../constants/theme';
 import { useI18n } from '../i18n';
@@ -80,7 +81,7 @@ export default function TodayPickCard({ stamp, style }: Props) {
   const temp = place.weather?.tempNow ?? place.weather?.tempMax;
 
   return (
-    <TouchableOpacity style={style} activeOpacity={0.8} onPress={() => navigation.navigate('Map', { focus: place })}>
+    <TouchableOpacity style={style} activeOpacity={0.8} onPress={() => { logAppEvent('pick'); navigation.navigate('Map', { focus: place }); }}>
       {head}
       <Text style={styles.name} numberOfLines={1}>{place.title}</Text>
       <Text style={styles.why}>{t(`map.reason.${reason}`)}</Text>

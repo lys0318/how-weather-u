@@ -1,7 +1,7 @@
 import { WeatherInfo } from '../constants/weather';
 import { StoredMessage, WidgetChoice, getMessages, getWidgetChoice, getLastWidgetWeather } from '../utils/storage';
 import { buildBriefLine } from './brief';
-import { getCurrentLang, translate } from '../i18n';
+import { translate } from '../i18n';
 import { WidgetPayload, updateWidgetData } from './widget';
 
 function todayKey(): string {

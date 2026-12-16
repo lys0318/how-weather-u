@@ -33,7 +33,7 @@ import { useAuth } from '../contexts/AuthContext';
 import GuestSignInButtons from '../components/GuestSignInButtons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
+import { COLORS, FONTS, WIDE } from '../constants/theme';
 import { useWeather } from '../hooks/useWeather';
 import { getSkyKind, getPaperTint } from '../components/SkyBackground';
 

@@ -442,7 +442,13 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('settings.notifTitle')}</Text>
         <Text style={styles.desc}>{t('settings.notifDesc')}</Text>
-        <Text style={styles.subDesc}>{t('settings.notifSubDesc')}</Text>
+        <Text style={styles.subDesc}>
+          {t('settings.notifSubDesc', {
+            morning: formatSlotTime(times.morning),
+            lunch: formatSlotTime(times.lunch),
+            evening: formatSlotTime(times.evening),
+          })}
+        </Text>
       </View>
 
       {/* 알림 ON/OFF 토글 */}
@@ -607,7 +613,7 @@ export default function SettingsScreen() {
       {/* 앱 정보 */}
       <View style={styles.appInfo}>
         <Text style={styles.appName}>하우웨더유</Text>
-        <Text style={styles.appVersion}>v1.8.13</Text>
+        <Text style={styles.appVersion}>v1.8.14</Text>
       </View>
       </ScrollView>
       <ProfileEditor visible={profileOpen} onClose={() => setProfileOpen(false)} />

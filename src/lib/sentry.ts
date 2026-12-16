@@ -4,7 +4,6 @@
 
 let Sentry: any = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   Sentry = require('@sentry/react-native');
 } catch {
   Sentry = null;

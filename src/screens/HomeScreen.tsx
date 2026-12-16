@@ -7,9 +7,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Share,
-  Modal,
   Pressable,
-  TextInput,
   AppState,
   Alert,
   RefreshControl,
@@ -43,6 +41,7 @@ import LifeIndex from '../components/LifeIndex';
 import SportsIndex from '../components/SportsIndex';
 import DailyBrief from '../components/DailyBrief';
 import AppBanner from '../components/AppBanner';
+import { TonePickerModal, LetterModal, GuideModal } from '../components/HomeModals';
 import { runWithGate } from '../hooks/useGenerationGate';
 import { saveMessage, isGuideDismissedToday, dismissGuideToday, isProfilePrompted, setProfilePrompted, setLastWidgetWeather } from '../utils/storage';
 import { pushWidget } from '../services/widgetContent';
@@ -64,13 +63,7 @@ import WeatherAnimation from '../components/WeatherAnimation';
 import { useFocusEffect } from '@react-navigation/native';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { prettifyError } from '../services/backend';
-
-const PREF_ORDER: Preference[] = ['comfort', 'cheer', 'advice'];
-const PREF_DESC_KEY: Record<Preference, string> = {
-  comfort: 'home.prefComfortDesc',
-  cheer: 'home.prefCheerDesc',
-  advice: 'home.prefAdviceDesc',
-};
+import { logAppEvent } from '../services/appEvent';
 
 const LOADING_KEYS = [
   'home.loading1', 'home.loading2', 'home.loading3',
@@ -172,7 +165,10 @@ export default function HomeScreen() {
 
   const handleLetterPress = useCallback(() => {
     const nowMs = Date.now();
-    if (nowMs - lastLetterTapRef.current < 320) setLetterExpanded(true);
+    if (nowMs - lastLetterTapRef.current < 320) {
+      setLetterExpanded(true);
+      logAppEvent('letter');
+    }
     lastLetterTapRef.current = nowMs;
   }, []);
 
@@ -255,6 +251,7 @@ export default function HomeScreen() {
   const handleShare = async () => {
     if (!message || !weather) return;
     setSharing(true);
+    logAppEvent('share');
     try {
       await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
       if (!cardRef.current) throw new Error('Share card ref is empty');
@@ -583,138 +580,28 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* 메시지 톤 선택 모달 */}
-      <Modal
-        animationType="fade"
-        transparent
+      <TonePickerModal
         visible={pickerOpen}
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <Pressable style={styles.modalOverlay} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.sheetGrip} />
-            <Text style={styles.modalTitle}>{t('home.tonePickTitle')}</Text>
-            <Text style={styles.modalSubtitle}>{t('home.tonePickSubtitle')}</Text>
-            <TextInput
-              style={styles.toneInput}
-              placeholder={t('gen.moodPh')}
-              placeholderTextColor={COLORS.ink3}
-              value={mood}
-              onChangeText={setMood}
-              maxLength={200}
-            />
-            <TextInput
-              style={[styles.toneInput, styles.toneInputMultiline]}
-              placeholder={t('gen.situationPh')}
-              placeholderTextColor={COLORS.ink3}
-              value={situation}
-              onChangeText={setSituation}
-              maxLength={200}
-              multiline
-            />
-            <View style={styles.modalOptions}>
-              {PREF_ORDER.map((key) => {
-                const on = selectedPref === key;
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    style={[styles.optionRow, on && styles.optionRowOn]}
-                    onPress={() => setSelectedPref(key)}
-                  >
-                    <View style={styles.optionIco}>
-                      <Text style={styles.optionEmoji}>{PREFERENCE_EMOJI[key]}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.optionTitle}>{prefLabel(key)}</Text>
-                      <Text style={styles.optionDesc}>{t(PREF_DESC_KEY[key])}</Text>
-                    </View>
-                    {on && <Text style={styles.optionCheck}>✓</Text>}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <TouchableOpacity
-              style={[styles.modalSubmit, !selectedPref && styles.btnDisabled]}
-              onPress={() => selectedPref && handlePickPreference(selectedPref)}
-              disabled={!selectedPref}
-            >
-              <Text style={styles.modalSubmitText}>{t('gen.submit')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalCancel} onPress={() => setPickerOpen(false)}>
-              <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* 편지 전체 보기 모달 */}
-      <Modal
-        animationType="fade"
-        transparent
+        onClose={() => setPickerOpen(false)}
+        mood={mood}
+        onMood={setMood}
+        situation={situation}
+        onSituation={setSituation}
+        selected={selectedPref}
+        onSelect={setSelectedPref}
+        onSubmit={handlePickPreference}
+      />
+      <LetterModal
         visible={letterExpanded}
-        onRequestClose={() => setLetterExpanded(false)}
-      >
-        <Pressable style={styles.fullLetterOverlay} onPress={() => setLetterExpanded(false)}>
-          <Pressable style={styles.fullLetterWrap} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.fullLetterSheet}>
-              <View style={styles.fullLetterLine} />
-              {message && (
-                <>
-                  <View style={styles.fullLetterHead}>
-                    <View style={styles.fullLetterStamp}>
-                      <Text style={styles.fullLetterStampText}>
-                        {PREFERENCE_EMOJI[message.context.preference]}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.fullLetterKicker}>SKY LETTER</Text>
-                      <Text style={styles.fullLetterTone}>{toneTag(message.context.preference)}</Text>
-                    </View>
-                  </View>
-                  <ScrollView showsVerticalScrollIndicator={false} style={styles.fullLetterScroll}>
-                    <Text style={styles.fullLetterText}>{message.text}</Text>
-                  </ScrollView>
-                  <View style={styles.fullLetterFoot}>
-                    <View>
-                      <Text style={styles.fullLetterSign}>{t('common.appName')}</Text>
-                      <Text style={styles.fullLetterDate}>{dateLabel}</Text>
-                    </View>
-                    <TouchableOpacity style={styles.fullLetterClose} onPress={() => setLetterExpanded(false)}>
-                      <Text style={styles.fullLetterCloseText}>{t('common.close')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              )}
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      <Modal
-        animationType="fade"
-        transparent
+        onClose={() => setLetterExpanded(false)}
+        message={message}
+        dateLabel={dateLabel}
+      />
+      <GuideModal
         visible={guideOpen}
-        onRequestClose={() => setGuideOpen(false)}
-      >
-        <Pressable style={styles.modalOverlay} onPress={() => setGuideOpen(false)}>
-          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.sheetGrip} />
-            <Text style={styles.modalTitle}>{t('guide.title')}</Text>
-            <View style={styles.guideList}>
-              <Text style={styles.guideLine}>💌 {t('guide.line1')}</Text>
-              <Text style={styles.guideLine}>📅 {t('guide.line2')}</Text>
-              <Text style={styles.guideLine}>🎲 {t('guide.line3')}</Text>
-              <Text style={styles.guideLine}>🎁 {t('guide.line4')}</Text>
-            </View>
-            <TouchableOpacity style={styles.guideGotIt} onPress={() => setGuideOpen(false)}>
-              <Text style={styles.guideGotItText}>{t('guide.gotIt')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalCancel} onPress={handleDismissGuideToday}>
-              <Text style={styles.modalCancelText}>{t('guide.dontShowToday')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        onClose={() => setGuideOpen(false)}
+        onDismissToday={handleDismissGuideToday}
+      />
 
       <ProfileEditor visible={profilePromptOpen} onClose={() => setProfilePromptOpen(false)} />
 
@@ -1097,154 +984,4 @@ const styles = StyleSheet.create({
   appNameArea: { alignItems: 'center', marginTop: 30, marginBottom: 8 },
   appName: { fontFamily: FONTS.serifKo, fontSize: 14, color: COLORS.ink3, letterSpacing: 2 },
   appNameEn: { fontFamily: FONTS.mono, fontSize: 9.5, color: COLORS.ink3, letterSpacing: 2, marginTop: 4, opacity: 0.7 },
-
-  // 모달
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(28,22,30,0.42)', justifyContent: 'flex-end' },
-  modalSheet: {
-    ...WIDE,
-    backgroundColor: COLORS.paper,
-    borderTopLeftRadius: RADII.sheet,
-    borderTopRightRadius: RADII.sheet,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 34,
-  },
-  sheetGrip: {
-    width: 38,
-    height: 4,
-    borderRadius: 4,
-    backgroundColor: COLORS.line,
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: { fontFamily: FONTS.serifKo, color: COLORS.ink, fontSize: 21, textAlign: 'center' },
-  modalSubtitle: { color: COLORS.ink3, fontSize: 13, textAlign: 'center', marginTop: 8, marginBottom: 22 },
-  toneInput: {
-    borderWidth: 1, borderColor: COLORS.line, borderRadius: RADII.card,
-    paddingHorizontal: 14, paddingVertical: 11, fontSize: 14.5,
-    color: COLORS.ink, backgroundColor: COLORS.card, marginBottom: 10,
-  },
-  toneInputMultiline: { minHeight: 64, textAlignVertical: 'top' },
-  modalOptions: { gap: 11 },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 17,
-    borderRadius: RADII.card,
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    gap: 15,
-  },
-  optionIco: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: COLORS.paper3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionEmoji: { fontSize: 20 },
-  optionTitle: { fontFamily: FONTS.serifKoBold, color: COLORS.ink, fontSize: 16 },
-  optionDesc: { color: COLORS.ink3, fontSize: 12.5, marginTop: 3, lineHeight: 18 },
-  optionRowOn: { borderColor: COLORS.ember, backgroundColor: COLORS.emberSoft },
-  optionCheck: { color: COLORS.ember, fontSize: 18, fontWeight: '700', marginLeft: 8 },
-  modalSubmit: { backgroundColor: COLORS.ember, borderRadius: RADII.btn, paddingVertical: 15, alignItems: 'center', marginTop: 18 },
-  modalSubmitText: { color: COLORS.emberText, fontSize: 15, fontWeight: '600' },
-  modalCancel: { marginTop: 10, paddingVertical: 12, alignItems: 'center' },
-  modalCancelText: { color: COLORS.ink3, fontSize: 14 },
-
-  fullLetterOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(28,22,30,0.58)',
-    justifyContent: 'center',
-    paddingHorizontal: 22,
-    paddingVertical: 38,
-  },
-  fullLetterWrap: { ...WIDE, flex: 1, justifyContent: 'center' },
-  fullLetterSheet: {
-    maxHeight: '88%',
-    backgroundColor: '#FFFDF7',
-    borderRadius: 22,
-    paddingHorizontal: 24,
-    paddingTop: 25,
-    paddingBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(120,95,65,0.20)',
-    shadowColor: '#000',
-    shadowOpacity: 0.22,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 16 },
-    elevation: 8,
-  },
-  fullLetterLine: {
-    position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: 5,
-    borderBottomLeftRadius: 999,
-    borderBottomRightRadius: 999,
-    backgroundColor: COLORS.emberSoft,
-  },
-  fullLetterHead: { flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 18 },
-  fullLetterStamp: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.emberSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(194,104,63,0.22)',
-  },
-  fullLetterStampText: { fontSize: 19 },
-  fullLetterKicker: {
-    fontFamily: FONTS.mono,
-    fontSize: 10.5,
-    color: COLORS.ink3,
-    letterSpacing: 1.5,
-    marginBottom: 4,
-  },
-  fullLetterTone: { color: COLORS.emberD, fontSize: 12.5, fontWeight: '700', letterSpacing: 0.9 },
-  fullLetterScroll: { marginHorizontal: -2 },
-  fullLetterText: {
-    fontFamily: FONTS.serifKo,
-    fontSize: 20,
-    lineHeight: 35,
-    color: COLORS.ink,
-    letterSpacing: -0.2,
-    paddingHorizontal: 2,
-    paddingBottom: 8,
-  },
-  fullLetterFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 18,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(43,38,32,0.08)',
-  },
-  fullLetterSign: { fontFamily: FONTS.serifKoBold, fontSize: 14, color: COLORS.ink2 },
-  fullLetterDate: { fontFamily: FONTS.mono, fontSize: 10.5, color: COLORS.ink3, marginTop: 4 },
-  fullLetterClose: {
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    backgroundColor: COLORS.ember,
-  },
-  fullLetterCloseText: { color: COLORS.emberText, fontSize: 13, fontWeight: '700' },
-
-  guideList: { gap: 12, marginTop: 4, marginBottom: 4 },
-  guideLine: { color: COLORS.ink2, fontSize: 14.5, lineHeight: 21 },
-  guideGotIt: {
-    marginTop: 18,
-    backgroundColor: COLORS.ember,
-    borderRadius: RADII.btn,
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  guideGotItText: { color: COLORS.emberText, fontSize: 15, fontWeight: '600' },
 });

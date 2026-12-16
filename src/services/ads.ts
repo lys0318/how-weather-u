@@ -5,7 +5,6 @@ import { AppState } from 'react-native';
 // 네이티브 모듈 안전 require
 let admob: any = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   admob = require('react-native-google-mobile-ads');
 } catch {
   admob = null;
@@ -51,7 +50,6 @@ function waitForActiveApp(timeoutMs = 5000): Promise<boolean> {
 
   return new Promise((resolve) => {
     let settled = false;
-    let timer: ReturnType<typeof setTimeout>;
     let sub: { remove: () => void } | null = null;
 
     const finish = (ok: boolean) => {
@@ -62,7 +60,8 @@ function waitForActiveApp(timeoutMs = 5000): Promise<boolean> {
       resolve(ok);
     };
 
-    timer = setTimeout(() => finish(AppState.currentState === 'active'), timeoutMs);
+    // finish는 타이머가 걸린 뒤에만 불리므로 아래 const를 미리 참조해도 안전
+    const timer = setTimeout(() => finish(AppState.currentState === 'active'), timeoutMs);
     sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') finish(true);
     });

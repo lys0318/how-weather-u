@@ -6,9 +6,9 @@ import {
 import InputSheet from '../components/InputSheet';
 import { useWeather } from '../hooks/useWeather';
 import { useMessage } from '../hooks/useMessage';
-import { useActivity } from '../hooks/useActivity';
-import { useFood } from '../hooks/useFood';
-import { useFortune } from '../hooks/useFortune';
+import { useGenerator } from '../hooks/useGenerator';
+import { generateActivity as fetchActivity, generateFood as fetchFood } from '../services/recommendation';
+import { generateFortune as fetchFortune } from '../services/fortune';
 import { runWithGate } from '../hooks/useGenerationGate';
 import { fetchTodayUsage } from '../services/usage';
 import { prettifyError } from '../services/backend';
@@ -35,9 +35,9 @@ const PREF_DESC_KEY: Record<Preference, string> = {
 export default function MessagingScreen() {
   const { weather } = useWeather();
   const { message, loading: msgLoading, error: msgError, generate: generateMsg } = useMessage();
-  const { activity, loading: actLoading, error: actError, generate: generateActivity } = useActivity();
-  const { food, loading: foodLoading, error: foodError, generate: generateFood } = useFood();
-  const { fortune, loading: fortLoading, error: fortError, generate: generateFortune } = useFortune();
+  const { result: activity, loading: actLoading, error: actError, generate: generateActivity } = useGenerator(fetchActivity);
+  const { result: food, loading: foodLoading, error: foodError, generate: generateFood } = useGenerator(fetchFood);
+  const { result: fortune, loading: fortLoading, error: fortError, generate: generateFortune } = useGenerator(fetchFortune);
   const { t, lang } = useI18n();
   const { isGuest } = useAuth();
   const { isPremium } = usePremium();

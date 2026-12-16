@@ -397,7 +397,7 @@ export const translations = {
       langEn: 'English',
       notifTitle: '알림',
       notifDesc: '푸시 알림을 켜면 원하는 시간대에\n메시지를 받으러 오라고 살짝 알려드려요.',
-      notifSubDesc: '• 아침 07:00 / 점심 12:30 / 저녁 19:00\n• 원하는 시간대만 선택해서 받을 수 있어요',
+      notifSubDesc: '• 아침 {morning} / 점심 {lunch} / 저녁 {evening}\n• 원하는 시간대만 선택해서 받을 수 있어요',
       pushTitle: '푸시 알림',
       pushOn: '알림이 활성화됨',
       pushOff: '알림이 해제됨',
@@ -837,7 +837,7 @@ export const translations = {
       notifDesc:
         'Turn on push notifications and we’ll gently nudge you\nto come grab a message at your chosen times.',
       notifSubDesc:
-        '• Morning 07:00 / Noon 12:30 / Evening 19:00\n• Pick only the times you want',
+        '• Morning {morning} / Noon {lunch} / Evening {evening}\n• Pick only the times you want',
       pushTitle: 'Push notifications',
       pushOn: 'Notifications on',
       pushOff: 'Notifications off',

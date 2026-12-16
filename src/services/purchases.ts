@@ -7,7 +7,6 @@ import { captureMessage } from '../lib/sentry';
 
 let RNPurchases: any = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   RNPurchases = require('react-native-purchases').default;
 } catch {
   RNPurchases = null;

@@ -40,7 +40,7 @@ export default function PermissionSetupScreen({ onDone }: Props) {
       }
       await setHasOnboarded(true);
       onDone();
-    } catch (e) {
+    } catch {
       await setHasOnboarded(true);
       onDone();
     } finally {

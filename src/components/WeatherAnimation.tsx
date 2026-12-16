@@ -98,7 +98,7 @@ function Snowflake({ index }: { index: number }) {
 }
 
 // ── 안개 입자 ─────────────────────────────────────────────
-function MistParticle({ index }: { index: number }) {
+function MistParticle(_: { index: number }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const x = useMemo(randomPct, []);
   const y = useMemo(randomPct, []);

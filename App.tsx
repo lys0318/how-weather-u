@@ -81,8 +81,10 @@ function MainTabs() {
     if (!response) return;
     const id = `${response.notification.request.identifier}:${response.notification.date}`;
     const data = response.notification.request.content.data as { screen?: string; focus?: MapPlace } | undefined;
-    if (handledNotif === id || data?.screen !== 'Map' || !data.focus) return;
+    if (handledNotif === id) return;
     handledNotif = id;
+    logAppEvent('notif');
+    if (data?.screen !== 'Map' || !data.focus) return;
     navigation.navigate('Main', { screen: 'Map', params: { focus: data.focus } });
   }, [response, navigation]);
 

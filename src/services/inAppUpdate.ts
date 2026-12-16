@@ -5,7 +5,6 @@
 
 let mod: any = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   mod = require('expo-in-app-updates');
 } catch {
   mod = null;

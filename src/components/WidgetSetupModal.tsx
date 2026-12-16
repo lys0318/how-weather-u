@@ -48,7 +48,7 @@ function Preview({ head, city, range, message, showMessage }: {
 }
 
 export default function WidgetSetupModal({ visible, onClose, weather }: Props) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { isGuest } = useAuth();
   const [choice, setChoice] = useState<WidgetChoice>({ kind: 'auto' });
   const [msgs, setMsgs] = useState<StoredMessage[]>([]);

@@ -2,7 +2,8 @@
 // AI 생성(usage_log)만 기록하던 때는 날씨만 보고 나가는 사람이 보이지 않았다.
 import { supabase } from '../lib/supabase';
 
-export type AppEvent = 'open' | 'map';
+// pick=오늘 가기 좋은 곳 카드, share=메시지 공유, letter=편지 전체 보기, notif=알림으로 열기 (migrations/009)
+export type AppEvent = 'open' | 'map' | 'pick' | 'share' | 'letter' | 'notif';
 
 const sent = new Set<string>();
 const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
