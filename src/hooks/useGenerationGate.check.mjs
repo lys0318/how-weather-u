@@ -16,14 +16,14 @@ registerHooks({
 });
 const { runWithGate } = await import('./useGenerationGate.ts');
 
-async function run({ used = 1, tickets = 0, premium = false, result = true }) {
+async function run({ used = 1, tickets = 0, premium = false, result = true, noAd = false }) {
   globalThis.usage = { used, limit: 50, tickets };
   globalThis.spent = 0;
   globalThis.noAd = undefined;
   await runWithGate(async () => {
     if (result === 'throw') throw new Error('x');
     return result;
-  }, undefined, premium);
+  }, undefined, premium, noAd);
   return { noAd: globalThis.noAd, spent: globalThis.spent };
 }
 
@@ -33,4 +33,5 @@ assert.deepEqual(await run({ tickets: 1, result: 'throw' }), { noAd: true, spent
 assert.deepEqual(await run({ tickets: 0 }), { noAd: false, spent: 0 });                  // 생성권 없음 → 광고
 assert.deepEqual(await run({ used: 0, tickets: 1 }), { noAd: true, spent: 0 });          // 오늘 첫 생성은 무료
 assert.deepEqual(await run({ tickets: 1, premium: true }), { noAd: true, spent: 0 });    // 구독자는 안 씀
+assert.deepEqual(await run({ tickets: 2, noAd: true }), { noAd: true, spent: 0 });        // 실패 후 다시 시도 → 광고·생성권 없이
 console.log('gate.check OK');

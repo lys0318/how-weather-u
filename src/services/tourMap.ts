@@ -1,4 +1,5 @@
 // 날씨 맵 데이터 — 서버(tour-map)가 관광공사·기상청을 모아 캐시해 둔 걸 받아온다.
+import type { FavPlace } from '../constants/place';
 import { callFunction } from './backend';
 import { isInKorea } from './kma';
 import { WeatherCondition } from '../constants/weather';
@@ -99,6 +100,26 @@ export async function fetchRegionPlaces(
   });
   if (res.error) throw new Error(res.error);
   return fillMissingWeather(res.places ?? [], 12); // 군 단위는 넓어서 채우는 반경을 넓힌다
+}
+
+/** 찜한 장소를 지도 카드로 — 혼잡·날씨는 장소 목록이 새로 오면 채워진다 (거리 근사식은 fillMissingWeather와 같음) */
+export function favToMapPlace(f: FavPlace, me: { latitude: number; longitude: number } | null): MapPlace {
+  const km = me ? Math.hypot((f.lat - me.latitude) * 111, (f.lon - me.longitude) * 88) : 0;
+  return {
+    id: f.id, title: f.title, lat: f.lat, lon: f.lon, addr: f.addr, image: f.image,
+    distanceM: Math.round(km * 1000), indoor: null, contentTypeId: '', crowdRate: null, weather: null,
+  };
+}
+
+/**
+ * 관심 지역으로 저장할 좌표 — 그 시군구 장소들의 중앙값 (새 데이터 없이 지도 탭과 같은 방식).
+ * 처음 고르는 지역은 서버가 장소를 받아 오느라 몇 초 걸릴 수 있다.
+ */
+export async function resolveRegionCoords(r: RegionItem): Promise<{ lat: number; lon: number }> {
+  if (COORD_REGIONS[r.cd]) return COORD_REGIONS[r.cd];
+  const c = medianCenter(await fetchRegionPlaces(r.cd, ymdFor('today'), null));
+  if (!c) throw new Error('region center');
+  return { lat: c.latitude, lon: c.longitude };
 }
 
 /** 장소들의 중앙값 좌표 — 평균은 원본의 튀는 좌표 하나에도 크게 끌려간다 */

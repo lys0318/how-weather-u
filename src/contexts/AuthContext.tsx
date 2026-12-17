@@ -9,7 +9,9 @@ import { supabase } from '../lib/supabase';
 import { cancelAllNotifications } from '../services/notification';
 import { setUserContext, captureMessage } from '../lib/sentry';
 import { waitForLinkOrReturn } from '../utils/oauthWait';
-import { clearAccountData } from '../utils/storage';
+import { clearAccountData, setStorageUser, hasScopedData, moveScopedData, removeScopedData } from '../utils/storage';
+import { AuthUser, shouldMoveGuestData } from '../constants/place';
+import { resetPlaceState } from '../services/weather';
 import { invalidateProfileCache } from '../services/profile';
 import { pushWidget } from '../services/widgetContent';
 
@@ -77,18 +79,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     console.log('[Auth]', msg);
   }, []);
 
+  // 관심 지역·찜은 폰 안에 계정별로 둔다 → 계정이 바뀔 때마다 어느 계정 것을 읽을지 바꾼다.
+  // 이벤트가 겹쳐 와도 순서대로 처리되게 한 줄로 잇는다.
+  const userRef = useRef<AuthUser | null>(null);
+  const userChain = useRef<Promise<void>>(Promise.resolve());
+  const applyUser = useCallback((s: Session | null) => {
+    const next: AuthUser | null = s?.user ? { id: s.user.id, anon: s.user.is_anonymous ?? false } : null;
+    const run = async () => {
+      const prev = userRef.current;
+      if (prev?.id === next?.id) return; // 토큰 갱신 등 같은 계정
+      // 게스트가 구글·카카오로 로그인하면 새 계정이 된다 — 새 계정이 비어 있을 때만 게스트 것을 옮긴다
+      if (next && shouldMoveGuestData(prev, next, false) && !(await hasScopedData(next.id))) {
+        await moveScopedData(prev!.id, next.id);
+      }
+      userRef.current = next;
+      setStorageUser(next?.id ?? null);
+      resetPlaceState(); // 이전 계정 지역의 날씨가 남지 않게
+    };
+    userChain.current = userChain.current.then(run).catch(() => {});
+    return userChain.current;
+  }, []);
+
   useEffect(() => {
     debugRef.current = '[mount]';
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       log(`[getSession] ${!!data.session}`);
+      await applyUser(data.session); // 화면이 날씨를 읽기 전에 계정을 정한다
       setSession(data.session);
       setLoading(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, newSession) => {
       log(`[evt] ${event} session=${!!newSession}`);
-      setSession(newSession);
+      applyUser(newSession).finally(() => setSession(newSession));
       // Sentry에도 사용자 컨텍스트 전달 (에러 발생 시 어떤 사용자인지 보임)
       setUserContext(newSession?.user?.id ?? null, newSession?.user?.email);
     });
@@ -115,7 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sub.subscription.unsubscribe();
       linkingSub.remove();
     };
-  }, [log]);
+  }, [log, applyUser]);
 
   const runOAuthFlow = useCallback(async (provider: 'google' | 'kakao') => {
     const redirectUrl = AuthSession.makeRedirectUri({
@@ -256,6 +280,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [log]);
 
   const signOut = useCallback(async () => {
+    // 게스트는 로그아웃하면 다시 들어올 수 없어 그 계정의 관심 지역·찜도 지운다 (로그인 계정은 남긴다)
+    const u = userRef.current;
+    if (u?.anon) await removeScopedData(u.id);
     await supabase.auth.signOut();
     // 같은 폰에서 다른 계정으로 들어와도 이전 계정의 기록·프로필·위젯 고정 메시지가 안 보이게
     invalidateProfileCache();

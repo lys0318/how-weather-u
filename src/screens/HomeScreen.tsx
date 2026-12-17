@@ -33,6 +33,8 @@ import {
   CONDITION_META,
   uvGrade,
   airQualityGrade,
+  MessageStyle,
+  MsgInputs,
 } from '../constants/weather';
 import HourlyForecast from '../components/HourlyForecast';
 import WeeklyForecast from '../components/WeeklyForecast';
@@ -43,7 +45,7 @@ import DailyBrief from '../components/DailyBrief';
 import AppBanner from '../components/AppBanner';
 import { TonePickerModal, LetterModal, GuideModal } from '../components/HomeModals';
 import { runWithGate } from '../hooks/useGenerationGate';
-import { saveMessage, isGuideDismissedToday, dismissGuideToday, isProfilePrompted, setProfilePrompted, setLastWidgetWeather } from '../utils/storage';
+import { saveMessage, isGuideDismissedToday, dismissGuideToday, isProfilePrompted, setProfilePrompted, setLastWidgetWeather, getMsgStyle, setMsgStyle } from '../utils/storage';
 import { pushWidget } from '../services/widgetContent';
 import { syncWidgetRefreshTask } from '../tasks/backgroundTask';
 import { maybeAskReview } from '../services/review';
@@ -62,8 +64,9 @@ import SkyBackground, { getSkyKind, getPaperTint } from '../components/SkyBackgr
 import WeatherAnimation from '../components/WeatherAnimation';
 import { useFocusEffect } from '@react-navigation/native';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { prettifyError } from '../services/backend';
+import { prettifyError, isLimitError } from '../services/backend';
 import { logAppEvent } from '../services/appEvent';
+import PlaceSwitcher from '../components/PlaceSwitcher';
 
 const LOADING_KEYS = [
   'home.loading1', 'home.loading2', 'home.loading3',
@@ -77,6 +80,7 @@ export default function HomeScreen() {
     loading: weatherLoading,
     error: weatherError,
     permissionDenied,
+    staleMinutes,
     refetch,
   } = useWeather();
   const { message, loading: messageLoading, error: messageError, generate } = useMessage();
@@ -84,10 +88,17 @@ export default function HomeScreen() {
   const { isGuest, user } = useAuth();
   const { isPremium } = usePremium();
   const [pickerOpen, setPickerOpen] = useState(false);
+  // 관심 지역 창 — 'add'면 열자마자 지역 추가부터 (위치 권한이 없을 때)
+  const [placeOpen, setPlaceOpen] = useState<'list' | 'add' | null>(null);
   const [mood, setMood] = useState('');
   const [situation, setSituation] = useState('');
   const [selectedPref, setSelectedPref] = useState<Preference | undefined>(undefined);
-  const lastInputs = useRef<{ mood?: string; situation?: string }>({});
+  const lastInputs = useRef<MsgInputs>({});
+  const lastPref = useRef<Preference | null>(null); // 실패하면 같은 톤·입력으로 '다시 시도'
+  // 말투 — 마지막에 고른 것 (메시지 탭과 같은 저장값이라 탭에 돌아올 때 다시 읽는다)
+  const [msgStyle, setMsgStyleState] = useState<MessageStyle>('default');
+  useFocusEffect(useCallback(() => { getMsgStyle().then(setMsgStyleState).catch(() => {}); }, []));
+  const pickStyle = (st: MessageStyle) => { setMsgStyleState(st); setMsgStyle(st).catch(() => {}); };
   const [profilePromptOpen, setProfilePromptOpen] = useState(false);
 
   // 로그인 후 1회: 프로필 미작성이면 작성 유도(선택 — 닫으면 건너뛰기)
@@ -199,8 +210,9 @@ export default function HomeScreen() {
   }, []);
 
   // 날씨 로드되면 아침 브리핑 알림 갱신 + 위젯 갱신
+  // 저장해 둔 날씨를 먼저 보여주는 중이면 건너뛴다 — 다시 저장하면 받은 시각이 새로 찍혀 오래된 날씨가 새것처럼 남는다
   useEffect(() => {
-    if (weather) {
+    if (weather && staleMinutes === null) {
       refreshNotificationsIfNeeded(weather).catch(() => {});
       (async () => {
         await setLastWidgetWeather(weather);
@@ -208,7 +220,7 @@ export default function HomeScreen() {
         await syncWidgetRefreshTask(); // 위젯 추가/제거 반영해 백그라운드 갱신 등록·해제
       })().catch(() => {});
     }
-  }, [weather]);
+  }, [weather, staleMinutes]);
 
   // 어제 같은 시각 대비 기온 차 (Open-Meteo). 데이터 없으면 null → 표시 안 함.
   const tempDelta =
@@ -232,7 +244,9 @@ export default function HomeScreen() {
   const handlePickPreference = (pref: Preference) => {
     setPickerOpen(false);
     if (!weather) return;
-    lastInputs.current = { mood: mood.trim() || undefined, situation: situation.trim() || undefined };
+    lastInputs.current = { mood: mood.trim() || undefined, situation: situation.trim() || undefined, style: msgStyle };
+    lastPref.current = pref;
+    if (msgStyle !== 'default') logAppEvent('style');
     runWithGate(() => generate(weather, pref, lastInputs.current), undefined, isPremium);
     setMood(''); setSituation('');
   };
@@ -328,6 +342,12 @@ export default function HomeScreen() {
                   </Text>
                 </TouchableOpacity>
               )}
+              {/* 위치를 끝내 안 켜도 쓸 수 있게 — 지역을 직접 고르면 권한 없이 그 지역 날씨 */}
+              {permissionDenied && (
+                <TouchableOpacity onPress={() => setPlaceOpen('add')} style={styles.retryBtn}>
+                  <Text style={styles.retryText}>{t('home.pickRegion')}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -348,9 +368,14 @@ export default function HomeScreen() {
                 </Text>
               )}
               <Text style={styles.wxCond}>{conditionLabel(weather.condition, weather.conditionKo)}</Text>
-              <Text style={styles.wxCity}>
-                {weather.city && weather.city !== '내 위치' ? weather.city : t('weather.myLocation')}
-              </Text>
+              <TouchableOpacity onPress={() => setPlaceOpen('list')} hitSlop={8}>
+                <Text style={styles.wxCity}>
+                  📍 {weather.city && weather.city !== '내 위치' ? weather.city : t('weather.myLocation')} ▾
+                </Text>
+              </TouchableOpacity>
+              {staleMinutes !== null && (
+                <Text style={styles.wxStale}>{t('home.staleAgo', { min: staleMinutes })}</Text>
+              )}
 
               <View style={styles.glassRow}>
                 <View style={styles.glassCell}>
@@ -508,6 +533,16 @@ export default function HomeScreen() {
           {messageError && (
             <View style={styles.errorCard}>
               <Text style={styles.errorTextBig}>{prettifyError(messageError, t)}</Text>
+              {/* 다시 시도는 광고 없이 — 실패한 것도 서버엔 오늘 횟수로 남는다 */}
+              {weather && lastPref.current && !messageLoading && !isLimitError(messageError) && (
+                <TouchableOpacity
+                  onPress={() => runWithGate(() => generate(weather, lastPref.current!, lastInputs.current), undefined, isPremium, true)}
+                  style={styles.letterRetry}
+                  hitSlop={8}
+                >
+                  <Text style={styles.letterRetryText}>{t('common.retry')}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -580,6 +615,8 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
+      <PlaceSwitcher visible={placeOpen !== null} onClose={() => setPlaceOpen(null)} startAdding={placeOpen === 'add'} />
+
       <TonePickerModal
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}
@@ -590,6 +627,8 @@ export default function HomeScreen() {
         selected={selectedPref}
         onSelect={setSelectedPref}
         onSubmit={handlePickPreference}
+        style={msgStyle}
+        onStyle={pickStyle}
       />
       <LetterModal
         visible={letterExpanded}
@@ -671,6 +710,12 @@ const styles = StyleSheet.create({
     color: COLORS.skyText3,
     letterSpacing: 2,
     marginTop: 7,
+  },
+  wxStale: {
+    fontFamily: FONTS.mono,
+    fontSize: 10,
+    color: COLORS.skyText3,
+    marginTop: 3,
   },
   glassRow: {
     flexDirection: 'row',
@@ -970,6 +1015,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   errorTextBig: { color: COLORS.danger, fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  letterRetry: { alignSelf: 'center', marginTop: 8 },
+  letterRetryText: { fontSize: 13.5, color: COLORS.ember, textDecorationLine: 'underline' },
 
   btnGroup: { gap: 10, marginTop: 2, marginBottom: 16 },
   primaryBtn: {

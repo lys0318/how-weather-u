@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, Modal, Pressable, TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import InputSheet from '../components/InputSheet';
 import { useWeather } from '../hooks/useWeather';
@@ -11,26 +11,23 @@ import { generateActivity as fetchActivity, generateFood as fetchFood } from '..
 import { generateFortune as fetchFortune } from '../services/fortune';
 import { runWithGate } from '../hooks/useGenerationGate';
 import { fetchTodayUsage } from '../services/usage';
-import { prettifyError } from '../services/backend';
-import { Preference, PREFERENCE_KO, PREFERENCE_EN, PREFERENCE_EMOJI } from '../constants/weather';
+import { prettifyError, isLimitError } from '../services/backend';
+import { Preference } from '../constants/weather';
+import { logAppEvent } from '../services/appEvent';
 import AppBanner from '../components/AppBanner';
 import NativeAdCard from '../components/NativeAdCard';
 import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
 import { useI18n } from '../i18n';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium } from '../contexts/PremiumContext';
-import { saveMessage, saveEntry, getGenPrefs, setGenPrefs } from '../utils/storage';
-import { GenPrefs, DEFAULT_GEN_PREFS, Place, Social, Cuisine } from '../constants/weather';
+import { saveMessage, saveEntry, getGenPrefs, setGenPrefs, getMsgStyle, setMsgStyle } from '../utils/storage';
+import { TonePickerModal } from '../components/HomeModals';
+import { GenPrefs, DEFAULT_GEN_PREFS, Place, Social, Cuisine, MessageStyle } from '../constants/weather';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
 import { setStatusBarStyle } from 'expo-status-bar';
 
-const PREF_ORDER: Preference[] = ['comfort', 'cheer', 'advice'];
-const PREF_DESC_KEY: Record<Preference, string> = {
-  comfort: 'home.prefComfortDesc',
-  cheer: 'home.prefCheerDesc',
-  advice: 'home.prefAdviceDesc',
-};
+type Card = 'msg' | 'act' | 'food' | 'fort';
 
 export default function MessagingScreen() {
   const { weather } = useWeather();
@@ -38,7 +35,7 @@ export default function MessagingScreen() {
   const { result: activity, loading: actLoading, error: actError, generate: generateActivity } = useGenerator(fetchActivity);
   const { result: food, loading: foodLoading, error: foodError, generate: generateFood } = useGenerator(fetchFood);
   const { result: fortune, loading: fortLoading, error: fortError, generate: generateFortune } = useGenerator(fetchFortune);
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { isGuest } = useAuth();
   const { isPremium } = usePremium();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -53,8 +50,27 @@ export default function MessagingScreen() {
   const [tickets, setTickets] = useState(0);
   const loadTickets = useCallback(() => { fetchTodayUsage().then((u) => { if (u) setTickets(u.tickets); }); }, []);
   // 만들기에 성공하면 생성권을 썼을 수 있어 끝나면 다시 센다
-  const gate = (run: () => Promise<boolean>) => runWithGate(run, undefined, isPremium).finally(loadTickets);
+  // 카드마다 마지막으로 실행한 것을 기억해 실패하면 같은 입력으로 '다시 시도'한다
+  const lastRuns = useRef<Partial<Record<Card, () => Promise<boolean>>>>({});
+  const gate = (card: Card, run: () => Promise<boolean>) => {
+    lastRuns.current[card] = run;
+    return runWithGate(run, undefined, isPremium).finally(loadTickets);
+  };
+  // 다시 시도는 광고 없이 — 실패한 생성도 서버엔 오늘 횟수로 남아 그냥 다시 누르면 광고가 나온다
+  const retryBtn = (card: Card, error: string | null, loading: boolean) => {
+    const run = lastRuns.current[card];
+    if (!error || loading || !run || isLimitError(error)) return null;
+    return (
+      <TouchableOpacity onPress={() => runWithGate(run, undefined, isPremium, true).finally(loadTickets)} style={styles.retry} hitSlop={8}>
+        <Text style={styles.retryText}>{t('common.retry')}</Text>
+      </TouchableOpacity>
+    );
+  };
   useEffect(() => { getGenPrefs().then(setGenPrefsState).catch(() => {}); }, []);
+  // 말투 — 홈과 같은 저장값 (마지막에 고른 것)
+  const [msgStyle, setMsgStyleState] = useState<MessageStyle>('default');
+  useFocusEffect(useCallback(() => { getMsgStyle().then(setMsgStyleState).catch(() => {}); }, []));
+  const pickStyle = (st: MessageStyle) => { setMsgStyleState(st); setMsgStyle(st).catch(() => {}); };
   const persistPrefs = (next: GenPrefs) => { setGenPrefsState(next); setGenPrefs(next).catch(() => {}); };
 
   useFocusEffect(
@@ -78,15 +94,14 @@ export default function MessagingScreen() {
     if (fortune && weather && !isGuest) saveEntry(fortune.text, weather.emoji, weather.condition, 'fortune').catch(() => {});
   }, [fortune]);
 
-  const isEn = lang === 'en';
-  const prefLabel = (p: Preference) => (isEn ? PREFERENCE_EN[p] : PREFERENCE_KO[p]);
 
   const handlePickPreference = (pref: Preference) => {
     setPickerOpen(false);
     if (!weather) return;
     lastInputs.current = { mood: mood.trim() || undefined, situation: situation.trim() || undefined };
-    const inputs = lastInputs.current;
-    gate(async () => {
+    const inputs = { ...lastInputs.current, style: msgStyle };
+    if (msgStyle !== 'default') logAppEvent('style');
+    gate('msg', async () => {
       const ok = await generateMsg(weather, pref, inputs);
       // 실패하면 적어둔 기분·상황을 되돌려 다시 쓰지 않게
       if (!ok) { setMood(inputs.mood ?? ''); setSituation(inputs.situation ?? ''); }
@@ -101,17 +116,17 @@ export default function MessagingScreen() {
   const submitActivity = () => {
     setActSheet(false);
     if (!weather) return;
-    gate(() => generateActivity(weather, { place: genPrefs.place, social: genPrefs.social }));
+    gate('act', () => generateActivity(weather, { place: genPrefs.place, social: genPrefs.social }));
   };
   const submitFood = () => {
     setFoodSheet(false);
     if (!weather) return;
-    gate(() => generateFood(weather, { cuisine: genPrefs.cuisine }));
+    gate('food', () => generateFood(weather, { cuisine: genPrefs.cuisine }));
   };
 
   const handleFortune = () => {
     if (!weather) return;
-    gate(() => generateFortune(weather));
+    gate('fort', () => generateFortune(weather));
   };
 
   const noWeather = !weather;
@@ -132,6 +147,7 @@ export default function MessagingScreen() {
             <Text style={styles.cardText}>{message.text}</Text>
           )}
           {msgError && <Text style={styles.errorText}>{prettifyError(msgError, t)}</Text>}
+          {retryBtn('msg', msgError, msgLoading)}
           <TouchableOpacity
             style={[styles.btn, (msgLoading || noWeather) && styles.btnDisabled]}
             onPress={() => { setSelectedPref(undefined); setPickerOpen(true); }}
@@ -157,6 +173,7 @@ export default function MessagingScreen() {
             <Text style={styles.cardText}>{activity.text}</Text>
           )}
           {actError && <Text style={styles.errorText}>{prettifyError(actError, t)}</Text>}
+          {retryBtn('act', actError, actLoading)}
           <TouchableOpacity
             style={[styles.ghostBtn, (actLoading || noWeather) && styles.btnDisabled]}
             onPress={handleActivity}
@@ -182,6 +199,7 @@ export default function MessagingScreen() {
             <Text style={styles.cardText}>{food.text}</Text>
           )}
           {foodError && <Text style={styles.errorText}>{prettifyError(foodError, t)}</Text>}
+          {retryBtn('food', foodError, foodLoading)}
           <TouchableOpacity
             style={[styles.ghostBtn, (foodLoading || noWeather) && styles.btnDisabled]}
             onPress={handleFood}
@@ -210,6 +228,7 @@ export default function MessagingScreen() {
             <Text style={styles.cardText}>{fortune.text}</Text>
           )}
           {fortError && <Text style={styles.errorText}>{prettifyError(fortError, t)}</Text>}
+          {retryBtn('fort', fortError, fortLoading)}
           <TouchableOpacity
             style={[styles.ghostBtn, (fortLoading || noWeather) && styles.btnDisabled]}
             onPress={handleFortune}
@@ -230,69 +249,20 @@ export default function MessagingScreen() {
         )}
       </ScrollView>
 
-      {/* 메시지 톤 선택 모달 */}
-      <Modal
-        animationType="fade"
-        transparent
+      {/* 메시지 톤·말투 선택 — 홈과 같은 창 */}
+      <TonePickerModal
         visible={pickerOpen}
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <Pressable style={styles.modalOverlay} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.sheetGrip} />
-            <Text style={styles.modalTitle}>{t('home.tonePickTitle')}</Text>
-            <Text style={styles.modalSubtitle}>{t('home.tonePickSubtitle')}</Text>
-            <TextInput
-              style={styles.input}
-              placeholder={t('gen.moodPh')}
-              placeholderTextColor={COLORS.ink3}
-              value={mood}
-              onChangeText={setMood}
-              maxLength={200}
-            />
-            <TextInput
-              style={[styles.input, styles.inputMultiline]}
-              placeholder={t('gen.situationPh')}
-              placeholderTextColor={COLORS.ink3}
-              value={situation}
-              onChangeText={setSituation}
-              maxLength={200}
-              multiline
-            />
-            <View style={styles.modalOptions}>
-              {PREF_ORDER.map((key) => {
-                const on = selectedPref === key;
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    style={[styles.optionRow, on && styles.optionRowOn]}
-                    onPress={() => setSelectedPref(key)}
-                  >
-                    <View style={styles.optionIco}>
-                      <Text style={styles.optionEmoji}>{PREFERENCE_EMOJI[key]}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.optionTitle}>{prefLabel(key)}</Text>
-                      <Text style={styles.optionDesc}>{t(PREF_DESC_KEY[key])}</Text>
-                    </View>
-                    {on && <Text style={styles.optionCheck}>✓</Text>}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <TouchableOpacity
-              style={[styles.modalSubmit, !selectedPref && styles.btnDisabled]}
-              onPress={() => selectedPref && handlePickPreference(selectedPref)}
-              disabled={!selectedPref}
-            >
-              <Text style={styles.modalSubmitText}>{t('gen.submit')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalCancel} onPress={() => setPickerOpen(false)}>
-              <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        onClose={() => setPickerOpen(false)}
+        mood={mood}
+        onMood={setMood}
+        situation={situation}
+        onSituation={setSituation}
+        selected={selectedPref}
+        onSelect={setSelectedPref}
+        onSubmit={handlePickPreference}
+        style={msgStyle}
+        onStyle={pickStyle}
+      />
 
       <InputSheet
         visible={actSheet}
@@ -362,6 +332,8 @@ const styles = StyleSheet.create({
   },
   tickets: { fontSize: 13, lineHeight: 19, color: COLORS.emberD, marginBottom: 16 },
   errorText: { fontSize: 13, lineHeight: 19, color: COLORS.danger, marginBottom: 12 },
+  retry: { alignSelf: 'flex-start', marginTop: -6, marginBottom: 12 },
+  retryText: { fontSize: 13, color: COLORS.ember, textDecorationLine: 'underline' },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: RADII.card,
@@ -409,49 +381,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 12,
   },
-  // 모달
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(28,22,30,0.42)', justifyContent: 'flex-end' },
-  modalSheet: {
-    ...WIDE,
-    backgroundColor: COLORS.paper,
-    borderTopLeftRadius: RADII.sheet,
-    borderTopRightRadius: RADII.sheet,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 34,
-  },
-  sheetGrip: {
-    width: 38, height: 4, borderRadius: 4,
-    backgroundColor: COLORS.line, alignSelf: 'center', marginBottom: 16,
-  },
-  modalTitle: { fontFamily: FONTS.serifKo, color: COLORS.ink, fontSize: 21, textAlign: 'center' },
-  modalSubtitle: { color: COLORS.ink3, fontSize: 13, textAlign: 'center', marginTop: 8, marginBottom: 22 },
-  modalOptions: { gap: 11 },
-  optionRow: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 16, paddingHorizontal: 17,
-    borderRadius: RADII.card, backgroundColor: COLORS.card,
-    borderWidth: 1, borderColor: COLORS.line, gap: 15,
-  },
-  optionIco: {
-    width: 42, height: 42, borderRadius: 12,
-    backgroundColor: COLORS.paper3, alignItems: 'center', justifyContent: 'center',
-  },
-  optionEmoji: { fontSize: 20 },
-  optionRowOn: { borderColor: COLORS.ember, backgroundColor: COLORS.emberSoft },
-  optionCheck: { color: COLORS.ember, fontSize: 18, fontWeight: '700', marginLeft: 8 },
-  optionTitle: { fontFamily: FONTS.serifKoBold, color: COLORS.ink, fontSize: 16 },
-  optionDesc: { color: COLORS.ink3, fontSize: 12.5, marginTop: 3, lineHeight: 18 },
-  modalSubmit: { backgroundColor: COLORS.ember, borderRadius: RADII.btn, paddingVertical: 15, alignItems: 'center', marginTop: 18 },
-  modalSubmitText: { color: COLORS.emberText, fontSize: 15, fontWeight: '600' },
-  modalCancel: { marginTop: 10, paddingVertical: 12, alignItems: 'center' },
-  modalCancelText: { color: COLORS.ink3, fontSize: 14 },
-  input: {
-    borderWidth: 1, borderColor: COLORS.line, borderRadius: RADII.card,
-    paddingHorizontal: 14, paddingVertical: 11, fontSize: 14.5,
-    color: COLORS.ink, backgroundColor: COLORS.card, marginBottom: 10,
-  },
-  inputMultiline: { minHeight: 64, textAlignVertical: 'top' },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   chip: {
     paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999,

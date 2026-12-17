@@ -29,6 +29,7 @@ export function useMessage(): UseMessageResult {
       preference,
       mood: extras?.mood,
       situation: extras?.situation,
+      style: extras?.style,
       tomorrow: tm && { condition: tm.condition, tempMin: tm.tempMin, tempMax: tm.tempMax },
     };
 

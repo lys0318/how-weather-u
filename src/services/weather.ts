@@ -11,7 +11,10 @@ import {
 import { fetchKmaWeather, isInKorea, takeKmaFail } from './kma';
 import { captureMessage } from '../lib/sentry';
 import { translate } from '../i18n';
-import { setLastCoords, getLastCoords } from '../utils/storage';
+import {
+  setLastCoords, getSavedGps, setLocPermGranted, getActivePlace, getRegions, setActivePlace,
+} from '../utils/storage';
+import { ActivePlace, regionLabel } from '../constants/place';
 
 const API_KEY = process.env.EXPO_PUBLIC_OPENWEATHER_API_KEY;
 const BASE_URL = 'https://api.openweathermap.org/data/2.5';
@@ -111,6 +114,26 @@ export function clearWeatherCache(): void {
   weatherCache = null;
 }
 
+// ── 고른 지역이 바뀌면 날씨를 쓰는 모든 탭이 다시 받는다 ────────
+const placeListeners = new Set<() => void>();
+export function onPlaceChange(fn: () => void): () => void {
+  placeListeners.add(fn);
+  return () => { placeListeners.delete(fn); };
+}
+/** 캐시를 비우고 구독 중인 탭에 알린다 (지역 변경·계정 변경) */
+// 진행 중이던 이전 지역 요청이 끝나며 캐시를 덮어쓰지 않게 세대 번호로 구분한다
+let placeGen = 0;
+export function resetPlaceState(): void {
+  placeGen++;
+  clearWeatherCache();
+  inFlight = null;
+  placeListeners.forEach((fn) => fn());
+}
+export async function changePlace(p: ActivePlace): Promise<void> {
+  await setActivePlace(p);
+  resetPlaceState();
+}
+
 /**
  * 위치 권한 거부 에러.
  * instanceof는 번들러/트랜스파일 조합에 따라 Error 상속이 깨질 수 있어 플래그로 판별한다.
@@ -137,8 +160,12 @@ function locationPermissionError(canAskAgain: boolean): LocationPermissionError 
 export async function requestLocationPermission(): Promise<{ granted: boolean; canAskAgain: boolean }> {
   // 이미 권한이 있으면 재요청하지 않음
   const existing = await Location.getForegroundPermissionsAsync();
-  if (existing.status === 'granted') return { granted: true, canAskAgain: true };
+  if (existing.status === 'granted') {
+    setLocPermGranted(true).catch(() => {});
+    return { granted: true, canAskAgain: true };
+  }
   const res = await Location.requestForegroundPermissionsAsync();
+  setLocPermGranted(res.status === 'granted').catch(() => {}); // 백그라운드 좌표 판단의 대체값
   return { granted: res.status === 'granted', canAskAgain: res.canAskAgain };
 }
 
@@ -227,16 +254,24 @@ export async function fetchWeather(): Promise<WeatherInfo> {
     return weatherCache.data;
   }
   // 탭 화면 여러 개가 동시에 부르므로(앱 복귀 시) 진행 중인 요청을 같이 쓴다
-  inFlight ??= loadWeather().finally(() => { inFlight = null; });
+  if (!inFlight) {
+    const p: Promise<WeatherInfo> = loadWeather().finally(() => { if (inFlight === p) inFlight = null; });
+    inFlight = p;
+  }
   return inFlight;
 }
 
 async function loadWeather(): Promise<WeatherInfo> {
+  // 지역을 직접 골랐으면 위치 권한·GPS 없이 그 지역 날씨 (GPS 좌표도 새로 저장하지 않음)
+  const [active, regions] = await Promise.all([getActivePlace(), getRegions()]);
+  const region = active.kind === 'region' ? regions.find((r) => r.cd === active.cd) : undefined;
+  if (region) return fetchWeatherByCoords(region.lat, region.lon, regionLabel(region));
+
   const perm = await requestLocationPermission();
   if (!perm.granted) {
     // 지금까지 이 에러는 화면 문자열로만 소비되고 어디에도 보고되지 않아,
     // 몇 명이 권한 거부 상태로 갇혀 있는지 관측 자체가 불가능했다.
-    const stale = await getLastCoords();
+    const stale = await getSavedGps();
     captureMessage(
       `location permission denied${perm.canAskAgain ? '' : ' (permanent)'}`,
       {
@@ -256,7 +291,17 @@ async function loadWeather(): Promise<WeatherInfo> {
 }
 
 // 좌표 기반 조회 — 위치 권한/GPS 없이 재사용 가능 (위젯 백그라운드 갱신용).
-export async function fetchWeatherByCoords(lat: number, lon: number): Promise<WeatherInfo> {
+// label이 있으면(고른 지역) 지역명을 그 이름으로 — 중심 좌표의 동 이름은 실제와 다를 수 있다
+export async function fetchWeatherByCoords(lat: number, lon: number, label?: string): Promise<WeatherInfo> {
+  const gen = placeGen;
+  const w = await fetchByCoords(lat, lon, gen);
+  if (!label) return w;
+  const labeled = { ...w, city: label };
+  if (gen === placeGen) weatherCache = { data: labeled, fetchedAt: Date.now() }; // 캐시도 지역명을 맞춘다
+  return labeled;
+}
+
+async function fetchByCoords(lat: number, lon: number, gen: number): Promise<WeatherInfo> {
   // 기상청은 기다리지 않고 먼저 시작해 아래 공통 조회와 동시에 받는다 (첫 화면이 그만큼 빨라짐)
   const korea = isInKorea(lat, lon);
   const kmaPromise = korea ? fetchKmaWeather(lat, lon) : null;
@@ -284,7 +329,7 @@ export async function fetchWeatherByCoords(lat: number, lon: number): Promise<We
           ...yesterday,
           ...airQuality,
         }, lat, lon);
-        weatherCache = { data: result, fetchedAt: Date.now() };
+        if (gen === placeGen) weatherCache = { data: result, fetchedAt: Date.now() };
         return result;
       }
     } catch (e) {
@@ -471,6 +516,6 @@ export async function fetchWeatherByCoords(lat: number, lon: number): Promise<We
   };
 
   const finalResult = await reconcileDailyExtremes(result, lat, lon);
-  weatherCache = { data: finalResult, fetchedAt: Date.now() };
+  if (gen === placeGen) weatherCache = { data: finalResult, fetchedAt: Date.now() };
   return finalResult;
 }

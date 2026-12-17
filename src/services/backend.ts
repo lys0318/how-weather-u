@@ -16,13 +16,18 @@ export class LimitExceededError extends Error {
   }
 }
 
+/** 하루 남용 상한에 걸린 실패인지 — 이때는 '다시 시도'를 보이지 않는다 */
+export function isLimitError(raw: string | null): boolean {
+  return !!raw && (raw.includes('한도') || raw.includes('LIMIT') || raw.includes('limit'));
+}
+
 /** 생성 실패 원문을 사용자에게 보여줄 안내 문구로 바꾼다 (홈·메시지 탭 공용) */
 export function prettifyError(
   raw: string | null,
   t: (key: string, vars?: Record<string, string | number>) => string,
 ): string | null {
   if (!raw) return null;
-  if (raw.includes('한도') || raw.includes('LIMIT') || raw.includes('limit')) return t('errors.limit');
+  if (isLimitError(raw)) return t('errors.limit');
   if (raw.includes('Network') || raw.includes('네트워크') || raw.includes('fetch')) return t('errors.network');
   if (raw.includes('401') || raw.includes('인증')) return t('errors.auth');
   if (raw.includes('429')) return t('errors.tooFast');

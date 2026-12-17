@@ -1,7 +1,7 @@
 // 홈 화면의 모달 3개 — 메시지 톤 고르기, 편지 전체 보기, 처음 안내 (HomeScreen에서 분리)
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Pressable, TextInput } from 'react-native';
-import { Preference, PREFERENCE_KO, PREFERENCE_EN, PREFERENCE_EMOJI } from '../constants/weather';
+import { Preference, PREFERENCE_KO, PREFERENCE_EN, PREFERENCE_EMOJI, MessageStyle, MESSAGE_STYLES } from '../constants/weather';
 import { GeneratedMessage } from '../services/message';
 import { useI18n } from '../i18n';
 import { COLORS, FONTS, RADII, WIDE } from '../constants/theme';
@@ -14,7 +14,7 @@ const PREF_DESC_KEY: Record<Preference, string> = {
 };
 
 export function TonePickerModal({
-  visible, onClose, mood, onMood, situation, onSituation, selected, onSelect, onSubmit,
+  visible, onClose, mood, onMood, situation, onSituation, selected, onSelect, onSubmit, style, onStyle,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -25,6 +25,9 @@ export function TonePickerModal({
   selected: Preference | undefined;
   onSelect: (p: Preference) => void;
   onSubmit: (p: Preference) => void;
+  /** 말투 — 마지막에 고른 것을 기억한다 */
+  style: MessageStyle;
+  onStyle: (s: MessageStyle) => void;
 }) {
   const { t, lang } = useI18n();
   const prefLabel = (p: Preference) => (lang === 'en' ? PREFERENCE_EN[p] : PREFERENCE_KO[p]);
@@ -72,6 +75,18 @@ export function TonePickerModal({
                 </TouchableOpacity>
               );
             })}
+          </View>
+          <Text style={styles.styleLabel}>{t('home.styleLabel')}</Text>
+          <View style={styles.styleRow}>
+            {MESSAGE_STYLES.map((s) => (
+              <TouchableOpacity
+                key={s}
+                style={[styles.styleChip, style === s && styles.styleChipOn]}
+                onPress={() => onStyle(s)}
+              >
+                <Text style={[styles.styleChipText, style === s && styles.styleChipTextOn]}>{t(`home.style_${s}`)}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
           <TouchableOpacity
             style={[styles.modalSubmit, !selected && styles.btnDisabled]}
@@ -224,6 +239,15 @@ const styles = StyleSheet.create({
   optionDesc: { color: COLORS.ink3, fontSize: 12.5, marginTop: 3, lineHeight: 18 },
   optionRowOn: { borderColor: COLORS.ember, backgroundColor: COLORS.emberSoft },
   optionCheck: { color: COLORS.ember, fontSize: 18, fontWeight: '700', marginLeft: 8 },
+  styleLabel: { fontSize: 12.5, color: COLORS.ink3, marginTop: 16, marginBottom: 8 },
+  styleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  styleChip: {
+    paddingVertical: 7, paddingHorizontal: 12, borderRadius: 15,
+    backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.line,
+  },
+  styleChipOn: { borderColor: COLORS.ember, backgroundColor: COLORS.emberSoft },
+  styleChipText: { fontSize: 13, color: COLORS.ink2 },
+  styleChipTextOn: { color: COLORS.ember, fontWeight: '600' },
   modalSubmit: { backgroundColor: COLORS.ember, borderRadius: RADII.btn, paddingVertical: 15, alignItems: 'center', marginTop: 18 },
   modalSubmitText: { color: COLORS.emberText, fontSize: 15, fontWeight: '600' },
   modalCancel: { marginTop: 10, paddingVertical: 12, alignItems: 'center' },

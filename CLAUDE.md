@@ -71,6 +71,8 @@ supabase/functions/    Edge Functions (Deno)
 - 10분 인메모리 캐시. 앱이 앞으로 돌아오면 `useWeather`가 다시 읽는다 (메모리에 살아 있던 앱이 어제 날씨를 보여주던 문제)
 - 위치는 **대략적인 위치**만 사용 (1.8.10부터, 오차 1~2km). 거리는 "약 Nkm"로만 표시(`distanceLabel`). 정확한 위치를 다시 넣으면 Play Console 신고 대상(2027-01-27 시행)
 - 눈/비 안내 구분은 `isSnowSlot` (눈 예보, 또는 영하인데 강수확률만 있는 경우)
+- 관심 지역(1.9.0~, 최대 5곳·시군구): 고른 곳(현재 위치/저장한 시군구 = `activePlace`)이 홈·위젯·알림·지도 시작의 기준 — `fetchWeather`·`getLastCoords`가 본다. 바꿀 땐 `changePlace` (모든 탭이 `onPlaceChange`로 다시 읽음). 관심 지역·찜(최대 50)은 기기에 **계정별 키**(`키:userId`)로 저장 — 실계정은 로그아웃해도 남고 게스트는 로그아웃 시 삭제, 게스트→로그인 시 새 계정이 비어 있으면 옮김. 위치 권한이 꺼졌거나 30일 지난 GPS 좌표는 안 씀. 마지막 날씨가 1시간 안이면 먼저 보여줌('N분 전 기준'). 확인: `node src/constants/place.check.mjs`, `node src/utils/storage.check.mjs`
+- 다시 시도·말투(1.9.0~): 다시 시도는 `runWithGate(…, noAd=true)` — 서버가 Claude 호출 전에 사용을 기록하므로 광고·생성권 없이. 말투는 메시지만, 서버 `STYLES` 허용 목록 값만 프롬프트에 들어감 (확인: `node src/hooks/useGenerationGate.check.mjs`, `node src/services/backend.check.mjs`)
 
 ### 날씨 맵
 - `tour-map` 한 함수가 원본 API(관광공사·기상청·서울 도시데이터)를 모두 부르고 DB에 캐시. 앱은 이 함수만 호출

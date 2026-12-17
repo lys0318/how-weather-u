@@ -504,7 +504,12 @@ export const DEFAULT_GEN_PREFS: GenPrefs = {
   cuisine: 'korean',
 };
 
+// 메시지(하늘 편지) 말투 — 기본은 지금의 존댓말 편지. 마지막에 고른 것을 기억한다 (1.9.0~)
+export type MessageStyle = 'default' | 'friend' | 'poet' | 'playful' | 'short';
+export const MESSAGE_STYLES: MessageStyle[] = ['default', 'friend', 'poet', 'playful', 'short'];
+
 export interface MsgInputs {
   mood?: string;
   situation?: string;
+  style?: MessageStyle;
 }

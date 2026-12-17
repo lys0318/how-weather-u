@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GeneratedMessage } from '../services/message';
-import { GenPrefs, DEFAULT_GEN_PREFS, WeatherInfo } from '../constants/weather';
+import { GenPrefs, DEFAULT_GEN_PREFS, WeatherInfo, MessageStyle, MESSAGE_STYLES } from '../constants/weather';
+import * as Location from 'expo-location';
+import { ActivePlace, FavPlace, GpsCoords, SavedRegion, UsableCoords, pickCoords } from '../constants/place';
 
 // 키 상수
 const KEYS = {
@@ -25,6 +27,11 @@ const KEYS = {
   REVIEW_PROMPTED: 'reviewPrompted',              // 인앱 리뷰 노출 완료 여부
   TODAY_PICK: 'todayPick',                        // 홈 '오늘 가기 좋은 곳' 마지막 추천 (서버 응답 전에 먼저 보여주기용)
   GAME_SEEN: 'gameSeenResult',                    // '예보를 이겨라' 축하 창을 본 마지막 날짜
+  REGIONS: 'savedRegions',                        // 관심 지역 (계정별 — `${KEY}:${userId}`)
+  ACTIVE_PLACE: 'activePlace',                    // 고른 지역: 현재 위치 or 저장한 지역 (계정별)
+  FAVS: 'favPlaces',                              // 찜한 장소 (계정별)
+  MSG_STYLE: 'msgStyle',                          // 마지막에 고른 메시지 말투 (계정 무관)
+  LOC_PERM: 'locPermGranted',                     // 앱에서 마지막으로 확인한 위치 권한 ('1'/'0') — 백그라운드 대체값
 } as const;
 
 // ─── 로그인 후 프로필 작성 유도 (1회) ───────────────────────
@@ -265,17 +272,26 @@ export async function setWidgetChoice(c: WidgetChoice): Promise<void> {
 }
 
 // 위젯을 앱 밖(설정/히스토리)에서 즉시 갱신하려면 마지막 날씨가 필요 → 캐시.
+// 받은 시각도 남긴다 — 앱을 다시 열 때 1시간 이내면 먼저 보여주기 위해 (1.9.0~)
 export async function setLastWidgetWeather(w: WeatherInfo): Promise<void> {
-  await AsyncStorage.setItem(KEYS.WIDGET_WEATHER, JSON.stringify(w)).catch(() => {});
+  await AsyncStorage.setItem(KEYS.WIDGET_WEATHER, JSON.stringify({ w, savedAt: Date.now() })).catch(() => {});
 }
 
-export async function getLastWidgetWeather(): Promise<WeatherInfo | null> {
+// 1.9.0 이전엔 WeatherInfo를 그대로 저장했다 → 두 형식 모두 읽는다 (예전 값은 savedAt 없음)
+export async function getLastWidgetWeatherStamped(): Promise<{ w: WeatherInfo; savedAt?: number } | null> {
   try {
     const v = await AsyncStorage.getItem(KEYS.WIDGET_WEATHER);
-    return v ? (JSON.parse(v) as WeatherInfo) : null;
+    if (!v) return null;
+    const o = JSON.parse(v);
+    if (o && typeof o === 'object' && 'w' in o) return { w: o.w as WeatherInfo, savedAt: typeof o.savedAt === 'number' ? o.savedAt : undefined };
+    return { w: o as WeatherInfo };
   } catch {
     return null;
   }
+}
+
+export async function getLastWidgetWeather(): Promise<WeatherInfo | null> {
+  return (await getLastWidgetWeatherStamped())?.w ?? null;
 }
 
 // 백그라운드(위젯 갱신)에선 위치 API 호출 불가 → 포그라운드에서 잡은 마지막 좌표 재사용.
@@ -287,15 +303,96 @@ export async function setLastCoords(lat: number, lon: number): Promise<void> {
     JSON.stringify({ lat, lon, savedAt: Date.now() }),
   ).catch(() => {});
 }
-// savedAt은 구버전에 저장된 값엔 없으므로 optional
-export async function getLastCoords(): Promise<{ lat: number; lon: number; savedAt?: number } | null> {
+// 마지막으로 저장한 GPS 좌표 그대로 (진단용). savedAt은 구버전에 저장된 값엔 없으므로 optional
+export async function getSavedGps(): Promise<GpsCoords | null> {
   try {
     const v = await AsyncStorage.getItem(KEYS.LAST_COORDS);
-    const c = v ? (JSON.parse(v) as { lat: number; lon: number; savedAt?: number }) : null;
+    const c = v ? (JSON.parse(v) as GpsCoords) : null;
     return c && typeof c.lat === 'number' && typeof c.lon === 'number' ? c : null;
   } catch {
     return null;
   }
+}
+
+export async function setLocPermGranted(ok: boolean): Promise<void> {
+  await AsyncStorage.setItem(KEYS.LOC_PERM, ok ? '1' : '0').catch(() => {});
+}
+
+/**
+ * 위젯·알림·지도·'가기 좋은 곳'이 쓸 좌표 (1.9.0~).
+ * 고른 지역이 있으면 그 지역, 아니면 위치 권한이 켜져 있고 30일 이내인 GPS 좌표만 (place.ts pickCoords).
+ * 백그라운드에선 권한 조회가 실패할 수 있어 앱에서 마지막으로 본 권한 상태를 대신 쓴다.
+ */
+export async function getLastCoords(): Promise<UsableCoords | null> {
+  const [gps, active, regions] = await Promise.all([getSavedGps(), getActivePlace(), getRegions()]);
+  let granted: boolean;
+  try {
+    granted = (await Location.getForegroundPermissionsAsync()).status === 'granted';
+  } catch {
+    granted = (await AsyncStorage.getItem(KEYS.LOC_PERM).catch(() => null)) === '1';
+  }
+  return pickCoords(active, regions, gps, granted, Date.now());
+}
+
+// ─── 계정별로 폰에 두는 것: 관심 지역·고른 지역·찜 ─────────────
+// 같은 폰에서 다시 로그인하면 그대로 나오고, 다른 계정에는 안 보인다. 서버로는 보내지 않는다.
+// shortcut: 90일 미사용으로 서버가 지운 게스트의 계정별 키는 폰에 남음, 쌓이는 게 보이면 로그인 시 정리
+const SCOPED = [KEYS.REGIONS, KEYS.ACTIVE_PLACE, KEYS.FAVS];
+let storageUser: string | null = null;
+export function setStorageUser(id: string | null): void {
+  storageUser = id;
+}
+const scoped = (key: string, id = storageUser) => (id ? `${key}:${id}` : null);
+
+async function readScoped<T>(key: string, fallback: T): Promise<T> {
+  const k = scoped(key);
+  if (!k) return fallback;
+  try {
+    const v = await AsyncStorage.getItem(k);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+async function writeScoped(key: string, value: unknown): Promise<void> {
+  const k = scoped(key);
+  if (k) await AsyncStorage.setItem(k, JSON.stringify(value)).catch(() => {});
+}
+
+export const getRegions = () => readScoped<SavedRegion[]>(KEYS.REGIONS, []);
+export const setRegions = (list: SavedRegion[]) => writeScoped(KEYS.REGIONS, list);
+export const getActivePlace = () => readScoped<ActivePlace>(KEYS.ACTIVE_PLACE, { kind: 'current' });
+export const setActivePlace = (p: ActivePlace) => writeScoped(KEYS.ACTIVE_PLACE, p);
+export const getFavs = () => readScoped<FavPlace[]>(KEYS.FAVS, []);
+export const setFavs = (list: FavPlace[]) => writeScoped(KEYS.FAVS, list);
+
+export async function hasScopedData(id: string): Promise<boolean> {
+  const vals = await AsyncStorage.multiGet(SCOPED.map((k) => `${k}:${id}`)).catch(() => []);
+  return vals.some(([, v]) => v !== null);
+}
+export async function moveScopedData(fromId: string, toId: string): Promise<void> {
+  const vals = await AsyncStorage.multiGet(SCOPED.map((k) => `${k}:${fromId}`)).catch(() => []);
+  const pairs = vals
+    .map(([, v], i) => [`${SCOPED[i]}:${toId}`, v] as [string, string | null])
+    .filter((p): p is [string, string] => p[1] !== null);
+  try {
+    if (pairs.length) await AsyncStorage.multiSet(pairs);
+  } catch {
+    return; // 새 계정에 못 썼으면 게스트 것을 지우지 않는다 — 지우면 되살릴 곳이 없다
+  }
+  await removeScopedData(fromId);
+}
+export async function removeScopedData(id: string): Promise<void> {
+  await AsyncStorage.multiRemove(SCOPED.map((k) => `${k}:${id}`)).catch(() => {});
+}
+
+// 마지막에 고른 메시지 말투 — 개인 정보가 아니라 계정과 무관하게 하나만 둔다
+export async function getMsgStyle(): Promise<MessageStyle> {
+  const v = await AsyncStorage.getItem(KEYS.MSG_STYLE).catch(() => null);
+  return MESSAGE_STYLES.includes(v as MessageStyle) ? (v as MessageStyle) : 'default';
+}
+export async function setMsgStyle(s: MessageStyle): Promise<void> {
+  await AsyncStorage.setItem(KEYS.MSG_STYLE, s).catch(() => {});
 }
 
 // ─── 홈 '오늘 가기 좋은 곳' — 마지막 추천을 두었다가 서버 응답 전에 먼저 보여준다 ──

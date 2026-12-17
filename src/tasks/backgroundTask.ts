@@ -10,7 +10,8 @@ import { fetchWeatherByCoords } from '../services/weather';
 import { buildWidgetPayload } from '../services/widgetContent';
 import { updateWidgetData, hasWidgets } from '../services/widget';
 import { refreshNotificationsIfNeeded } from '../services/notification';
-import { getNotificationsEnabled, getLastCoords, setLastWidgetWeather } from '../utils/storage';
+import { getNotificationsEnabled, getLastCoords, setLastWidgetWeather, setStorageUser } from '../utils/storage';
+import { supabase } from '../lib/supabase';
 
 const WIDGET_REFRESH_TASK = 'widget-refresh-task';
 const LEGACY_TASK_NAME = 'weather-message-task'; // 구버전 잔재 — 발견 시 해제
@@ -33,10 +34,12 @@ TaskManager.defineTask(WIDGET_REFRESH_TASK, async () => {
     const { widget, notif } = await needsRefresh();
     if (!widget && !notif) return BackgroundFetch.BackgroundFetchResult.NoData;
 
+    // 앱 화면 없이 도는 작업이라 AuthContext가 없다 → 고른 지역을 읽을 계정을 직접 정한다 (로그아웃이면 현재 위치 규칙)
+    setStorageUser((await supabase.auth.getSession()).data.session?.user.id ?? null);
     const coords = await getLastCoords();
     if (!coords) return BackgroundFetch.BackgroundFetchResult.NoData;
 
-    const weather = await fetchWeatherByCoords(coords.lat, coords.lon);
+    const weather = await fetchWeatherByCoords(coords.lat, coords.lon, coords.label);
     await setLastWidgetWeather(weather);
 
     if (widget) {

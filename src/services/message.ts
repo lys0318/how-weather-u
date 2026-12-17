@@ -2,6 +2,7 @@ import {
   WeatherCondition,
   TimeOfDay,
   Preference,
+  MessageStyle,
 } from '../constants/weather';
 import { callFunction } from './backend';
 import { getCurrentLang } from '../i18n';
@@ -15,6 +16,7 @@ export interface MessageContext {
   preference: Preference;
   mood?: string;
   situation?: string;
+  style?: MessageStyle;
   tomorrow?: { condition: WeatherCondition; tempMin: number; tempMax: number };
 }
 
@@ -38,6 +40,8 @@ export async function generateMessage(ctx: MessageContext): Promise<GeneratedMes
     mood: sanitizeFreeText(ctx.mood),
     situation: sanitizeFreeText(ctx.situation),
     tomorrow: ctx.tomorrow,
+    // 기본 말투는 보내지 않는다 — 서버 이전 버전과도 같은 요청
+    ...(ctx.style && ctx.style !== 'default' ? { style: ctx.style } : {}),
     profile: profile ?? undefined,
     lang: getCurrentLang(),
   });

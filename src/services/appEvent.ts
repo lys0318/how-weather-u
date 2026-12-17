@@ -3,7 +3,8 @@
 import { supabase } from '../lib/supabase';
 
 // pick=오늘 가기 좋은 곳 카드, share=메시지 공유, letter=편지 전체 보기, notif=알림으로 열기 (migrations/009)
-export type AppEvent = 'open' | 'map' | 'pick' | 'share' | 'letter' | 'notif';
+// region=관심 지역으로 바꿈, fav=장소 찜, style=말투 골라 생성 (migrations/011)
+export type AppEvent = 'open' | 'map' | 'pick' | 'share' | 'letter' | 'notif' | 'region' | 'fav' | 'style';
 
 const sent = new Set<string>();
 const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
