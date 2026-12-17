@@ -21,12 +21,21 @@ export default function RegionPickerModal({ visible, onClose, showNearMe, select
   const insets = useSafeAreaInsets();
   const [regions, setRegions] = useState<RegionGroup[] | null>(null);
   const [pickSido, setPickSido] = useState<RegionGroup | null>(null);
+  // 목록을 못 받으면 빈 목록으로 굳히지 않고 '다시 시도'를 보인다 (창을 다시 열어도 다시 받는다)
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
     setPickSido(null);
-    if (!regions) fetchRegions().then(setRegions).catch(() => setRegions([]));
-  }, [visible, regions]);
+    if (regions) return;
+    let live = true;
+    setFailed(false);
+    fetchRegions()
+      .then((r) => { if (live) setRegions(r); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [visible, regions, attempt]);
 
   const pick = (r: RegionItem | null, sido: string) => {
     onClose();
@@ -48,7 +57,14 @@ export default function RegionPickerModal({ visible, onClose, showNearMe, select
               <Text style={styles.pickerNav}>{t('map.close')}</Text>
             </TouchableOpacity>
           </View>
-          {!regions ? (
+          {!regions && failed ? (
+            <View style={styles.failBox}>
+              <Text style={styles.failText}>{t('errors.network')}</Text>
+              <TouchableOpacity onPress={() => setAttempt((a) => a + 1)} hitSlop={8}>
+                <Text style={styles.pickerNav}>{t('common.retry')}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : !regions ? (
             <ActivityIndicator color={COLORS.ember} style={{ marginVertical: 30 }} />
           ) : (
             <ScrollView contentContainerStyle={styles.pickerGrid}>
@@ -103,6 +119,8 @@ const styles = StyleSheet.create({
   pickerTitle: { fontFamily: FONTS.serifKo, fontSize: 16, color: COLORS.ink },
   pickerNav: { fontFamily: FONTS.mono, fontSize: 12, color: COLORS.ember, minWidth: 44 },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 12 },
+  failBox: { alignItems: 'center', gap: 12, marginVertical: 30 },
+  failText: { fontFamily: FONTS.serifKo, fontSize: 13, color: COLORS.ink2, textAlign: 'center' },
   pickerChip: {
     paddingVertical: 9, paddingHorizontal: 13, borderRadius: 16,
     backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.line,

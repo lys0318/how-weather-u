@@ -10,7 +10,7 @@ import type { MainTabParamList } from '../../App';
 import { logAppEvent } from '../services/appEvent';
 import { getLastCoords, getFavs, setFavs } from '../utils/storage';
 import { FavPlace, toggleFav } from '../constants/place';
-import { getCurrentCoords } from '../services/weather';
+import { getCurrentCoords, onPlaceChange } from '../services/weather';
 import {
   fetchMapPlaces, fetchRegionPlaces, medianCenter, COORD_REGIONS,
   crowdLevel, CROWD_COLOR, ymdFor, recommendPlaces, distanceLabel, favToMapPlace, MapPlace, DayKey, RegionItem,
@@ -74,25 +74,32 @@ export default function MapScreen() {
     moveTo(f.lat, f.lon, 14);
   };
 
-  // 지도 때문에 GPS를 새로 켜지 않는다 — 저장된 좌표 우선, 없을 때만 위치 조회
-  useEffect(() => {
-    (async () => {
-      const saved = await getLastCoords().catch(() => null);
-      if (saved) {
-        const c = { latitude: saved.lat, longitude: saved.lon };
-        setCenter(c); setMyCoords(c);
-      } else {
-        try {
-          const c = await getCurrentCoords();
-          const co = { latitude: c.lat, longitude: c.lon };
-          setCenter(co); setMyCoords(co);
-        } catch {
-          // 권한이 없으면 서울 기준으로 둘러보게 둔다
-        }
+  // 지도 때문에 GPS를 새로 켜지 않는다 — 저장된 좌표(고른 지역 또는 마지막 위치) 우선, 없을 때만 위치 조회.
+  // move=true면 이미 떠 있는 지도의 카메라도 옮긴다 (initialCamera는 처음 한 번만 쓰인다)
+  const locate = useCallback(async (move: boolean) => {
+    const saved = await getLastCoords().catch(() => null);
+    let c = saved ? { latitude: saved.lat, longitude: saved.lon } : null;
+    if (!c) {
+      try {
+        const g = await getCurrentCoords();
+        c = { latitude: g.lat, longitude: g.lon };
+      } catch {
+        // 권한이 없으면 서울 기준으로 둘러보게 둔다
       }
-      setCoordsReady(true);
-    })();
-  }, []);
+    }
+    if (c) {
+      setCenter(c); setMyCoords(c);
+      if (move) moveTo(c.latitude, c.longitude, 12);
+    }
+    setCoordsReady(true);
+  }, [moveTo]);
+  useEffect(() => { locate(false); }, [locate]);
+  // 홈에서 고른 지역을 바꾸면 이미 열려 있던 지도도 그 지역 기준으로 다시 연다 (지도에서 고른 지역 필터는 푼다)
+  useEffect(() => onPlaceChange(() => {
+    setRegion(null);
+    setSelected(null);
+    locate(true);
+  }), [locate]);
 
   const load = useCallback(async (lat: number, lon: number, key: DayKey, reg: RegionItem | null) => {
     setLoading(true);

@@ -262,10 +262,12 @@ export async function fetchWeather(): Promise<WeatherInfo> {
 }
 
 async function loadWeather(): Promise<WeatherInfo> {
+  // 세대는 요청을 시작할 때 정한다 — GPS를 기다리는 사이 지역이 바뀌면 이 응답은 캐시에 넣지 않는다
+  const gen = placeGen;
   // 지역을 직접 골랐으면 위치 권한·GPS 없이 그 지역 날씨 (GPS 좌표도 새로 저장하지 않음)
   const [active, regions] = await Promise.all([getActivePlace(), getRegions()]);
   const region = active.kind === 'region' ? regions.find((r) => r.cd === active.cd) : undefined;
-  if (region) return fetchWeatherByCoords(region.lat, region.lon, regionLabel(region));
+  if (region) return byCoordsAt(gen, region.lat, region.lon, regionLabel(region));
 
   const perm = await requestLocationPermission();
   if (!perm.granted) {
@@ -287,13 +289,15 @@ async function loadWeather(): Promise<WeatherInfo> {
 
   const { lat, lon } = await getCurrentCoords();
   setLastCoords(lat, lon).catch(() => {}); // 위젯 백그라운드 갱신용
-  return fetchWeatherByCoords(lat, lon);
+  return byCoordsAt(gen, lat, lon);
 }
 
 // 좌표 기반 조회 — 위치 권한/GPS 없이 재사용 가능 (위젯 백그라운드 갱신용).
 // label이 있으면(고른 지역) 지역명을 그 이름으로 — 중심 좌표의 동 이름은 실제와 다를 수 있다
-export async function fetchWeatherByCoords(lat: number, lon: number, label?: string): Promise<WeatherInfo> {
-  const gen = placeGen;
+export function fetchWeatherByCoords(lat: number, lon: number, label?: string): Promise<WeatherInfo> {
+  return byCoordsAt(placeGen, lat, lon, label);
+}
+async function byCoordsAt(gen: number, lat: number, lon: number, label?: string): Promise<WeatherInfo> {
   const w = await fetchByCoords(lat, lon, gen);
   if (!label) return w;
   const labeled = { ...w, city: label };

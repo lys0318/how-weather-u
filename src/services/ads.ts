@@ -69,7 +69,7 @@ function waitForActiveApp(timeoutMs = 5000): Promise<boolean> {
 }
 
 function loadInterstitial(): Promise<boolean> {
-  if (!admob) return Promise.resolve(false);
+  if (!admob || !adsAllowed) return Promise.resolve(false);
   if (interstitialLoading) return interstitialLoading;
 
   interstitialLoading = (async () => {
@@ -135,6 +135,7 @@ function loadInterstitial(): Promise<boolean> {
 }
 
 async function waitForInterstitialReady(timeoutMs = 6000): Promise<boolean> {
+  if (!adsAllowed) return false;
   if (interstitialReady && interstitial) return true;
   if (!admob || !nativeReady) return false;
 
@@ -145,12 +146,18 @@ async function waitForInterstitialReady(timeoutMs = 6000): Promise<boolean> {
   ]);
 }
 
-// 구독자가 아님이 확인된 뒤에만 전면 광고를 미리 불러온다 (구독자에겐 광고 요청을 보내지 않음)
-let preloadWanted = false;
-export function allowInterstitialPreload(): void {
-  if (preloadWanted) return;
-  preloadWanted = true;
-  if (nativeReady) loadInterstitial().catch(() => {});
+// 구독자가 아님이 지금 계정으로 확인된 동안만 전면 광고를 요청·표시한다 (PremiumContext의 adsAllowed).
+// 확인 전·계정 전환 중·구독자는 광고 요청을 보내지 않고, 이미 받아 둔 광고도 띄우지 않는다.
+let adsAllowed = false;
+export function setAdsAllowed(ok: boolean): void {
+  if (adsAllowed === ok) return;
+  adsAllowed = ok;
+  if (!ok) {
+    interstitial = null;
+    interstitialReady = false;
+  } else if (nativeReady) {
+    loadInterstitial().catch(() => {});
+  }
 }
 
 export async function initAds(): Promise<void> {
@@ -161,7 +168,7 @@ export async function initAds(): Promise<void> {
   try {
     await admob.default().initialize();
     nativeReady = true;
-    if (preloadWanted) {
+    if (adsAllowed) {
       setTimeout(() => {
         loadInterstitial().catch((e) => console.warn('[ads] delayed interstitial preload failed:', e));
       }, 1200);
@@ -186,7 +193,7 @@ export async function showInterstitialThenRun(callback: () => void, skipAd = fal
   }
 
   const ready = await waitForInterstitialReady();
-  if (!admob || !nativeReady || !interstitial || !ready) {
+  if (!admob || !nativeReady || !interstitial || !ready || !adsAllowed) {
     console.warn('[ads] interstitial unavailable, continuing without ad');
     callback();
     return;

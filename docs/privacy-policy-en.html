@@ -111,7 +111,7 @@
   <header>
     <h1>How Weather You · Privacy Policy</h1>
     <div class="subtitle">하우웨더유 개인정보처리방침</div>
-    <div class="meta">Effective: May 19, 2026 · Last updated: December 17, 2026 (guest accounts unused for 90 days are deleted automatically · saved regions and places stay on your device · stored location expires after 30 days)</div>
+    <div class="meta">Effective: May 19, 2026 · Last updated: December 18, 2026 (location purposes and what is sent when you look up a saved region now match the App · guest accounts unused for 90 days are deleted automatically · saved regions and places stay on your device · stored location expires after 30 days)</div>
     <div class="langlink"><a href="./privacy-policy.html">한국어로 보기 →</a></div>
   </header>
 
@@ -132,7 +132,7 @@
       </tr>
       <tr>
         <td>Location</td>
-        <td>Approximate latitude/longitude of your current location (accurate to about 1–2 km; versions before 1.8.10 use precise latitude/longitude). Used for weather lookup and nearby place suggestions and not stored on our servers (only the last location is kept on your device to refresh the home screen widget; exception for the forecast game, see below) · Regions (city/district) you choose and places you save are stored on your device per account and never sent to our servers (deleted when you delete your account)</td>
+        <td>Approximate latitude/longitude of your current location (accurate to about 1–2 km; versions before 1.8.10 use precise latitude/longitude). Used for weather lookup (home screen, widget, notifications) and nearby place suggestions (Weather Map, places worth visiting, morning notification) and not stored on our servers (only the last location is kept on your device to refresh the widget and notifications; exception for the forecast game, see below) · The list of regions (city/district) you choose and places you save are stored on your device per account and not stored on our servers (deleted when you delete your account). When you pick a saved region, weather and places are looked up with that region's code and center point (the middle of the tourist spots in it) instead of your location; these are sent to the weather and map services in section 3 and not stored</td>
         <td>OS location permission</td>
       </tr>
       <tr>
@@ -181,7 +181,8 @@
   <h2>2. Purpose of Use</h2>
   <ul>
     <li>User identification and keeping you signed in</li>
-    <li>Looking up weather based on your current location</li>
+    <li>Looking up weather for your current location or a saved region you picked (home screen, widget, notifications)</li>
+    <li>Suggesting places near your current location or saved region (Weather Map, places worth visiting, morning notification)</li>
     <li>Providing weather-based messages, activity/food suggestions, and fortunes</li>
     <li>Counting usage to apply a daily request limit (abuse-prevention cap)</li>
     <li>Sending notifications</li>
@@ -197,7 +198,7 @@
     <tbody>
       <tr>
         <td>Supabase Inc.</td>
-        <td>Account info, usage records, app activity records, forecast game records, bookmarks, profile, latitude/longitude (to process nearby place requests, not stored)</td>
+        <td>Account info, usage records, app activity records, forecast game records, bookmarks, profile, latitude/longitude, KMA grid cell and saved-region code (to process weather and place requests, not stored)</td>
         <td>Authentication, database, backend function hosting</td>
       </tr>
       <tr>
@@ -222,7 +223,7 @@
       </tr>
       <tr>
         <td>Korea Tourism Organization</td>
-        <td>Latitude/longitude</td>
+        <td>Latitude/longitude, region code (city/district)</td>
         <td>Finding nearby places (Weather Map, Good to visit today)</td>
       </tr>
       <tr>

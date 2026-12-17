@@ -107,8 +107,20 @@ export async function sendLocalNotification(message: string, emoji: string): Pro
   });
 }
 
-export async function cancelAllNotifications(): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+/**
+ * 날씨 알림 예약·취소는 한 줄로 차례대로 돈다 (module-level).
+ * SettingsScreen 토글 + HomeScreen 마운트 + 백그라운드 갱신이 겹쳐도 중복 예약이 없고,
+ * 예약하는 도중 알림을 끄면 그 예약이 끝난 뒤 취소가 돌아 다시 살아나지 않는다.
+ */
+let notifQueue: Promise<unknown> = Promise.resolve();
+function inOrder<T>(job: () => Promise<T>): Promise<T> {
+  const run = notifQueue.then(job);
+  notifQueue = run.catch(() => {});
+  return run;
+}
+
+export function cancelAllNotifications(): Promise<void> {
+  return inOrder(() => Notifications.cancelAllScheduledNotificationsAsync());
 }
 
 // ── 구독 갱신 안내 (첫 갱신 2일 전 1회) ─────────────────────
@@ -119,8 +131,11 @@ const GAME_ID = 'forecast-game-result';
 const KEEP_IDS = [RENEWAL_ID, GAME_ID];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 날씨 알림만 취소 (갱신 안내·예보 맞히기 결과는 유지) */
-export async function cancelSlotNotifications(): Promise<void> {
+/** 날씨 알림만 취소 (갱신 안내·예보 맞히기 결과는 유지) — 진행 중인 예약이 끝난 뒤에 돈다 */
+export function cancelSlotNotifications(): Promise<void> {
+  return inOrder(cancelSlotsNow);
+}
+async function cancelSlotsNow(): Promise<void> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     all
@@ -173,21 +188,23 @@ export async function syncRenewalReminder(
 }
 
 /** 예보 맞히기 결과 알림 — 맞힐 날(ymd, KST) 저녁 7시에 한 번. 알림을 꺼둔 사람에겐 보내지 않는다. */
-export async function scheduleGameResult(ymd: string): Promise<void> {
-  try {
-    if (!(await getNotificationsEnabled())) return;
-    await Notifications.scheduleNotificationAsync({
-      identifier: GAME_ID,
-      content: { title: translate('game.notifTitle'), body: translate('game.notifBody'), sound: false },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(`${ymd}T19:00:00+09:00`) },
-    });
-  } catch (e) {
-    console.warn('[scheduleGameResult] skip', e);
-  }
+export function scheduleGameResult(ymd: string): Promise<void> {
+  return inOrder(async () => {
+    try {
+      if (!(await getNotificationsEnabled())) return;
+      await Notifications.scheduleNotificationAsync({
+        identifier: GAME_ID,
+        content: { title: translate('game.notifTitle'), body: translate('game.notifBody'), sound: false },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(`${ymd}T19:00:00+09:00`) },
+      });
+    } catch (e) {
+      console.warn('[scheduleGameResult] skip', e);
+    }
+  });
 }
 
-export async function cancelGameResult(): Promise<void> {
-  await Notifications.cancelScheduledNotificationAsync(GAME_ID);
+export function cancelGameResult(): Promise<void> {
+  return inOrder(() => Notifications.cancelScheduledNotificationAsync(GAME_ID));
 }
 
 // 아침 브리핑 미리보기 — 현재 날씨로 브리핑 알림 즉시 발송 (테스트/확인용)
@@ -217,30 +234,20 @@ export async function sendTestNotification(): Promise<void> {
 }
 
 /**
- * 동시 호출 방지 락 (module-level).
- * SettingsScreen 토글 + HomeScreen 마운트 + 포커스 등이
- * 동시에 scheduleSlotNotifications를 호출할 때 중복 예약 방지.
- */
-let schedulingLock: Promise<void> | null = null;
-
-/**
  * 선택된 시간대(slots)에 매일 반복되는 알림 예약.
  * - DAILY 트리거를 사용해 매일 자동 반복 (앱 종료 상태에서도 OS가 띄움)
  * - 호출 전 기존 예약은 모두 취소
  */
-export async function scheduleSlotNotifications(slots: NotifSlot[], weather?: WeatherInfo): Promise<void> {
+export function scheduleSlotNotifications(slots: NotifSlot[], weather?: WeatherInfo): Promise<void> {
   // 겹치면 앞 작업이 끝난 뒤 차례로 돈다 — 건너뛰면 시각을 연달아 바꿀 때 마지막 값이 예약되지 않음.
   // 한 번에 하나만 돌고 매번 다 지운 뒤 예약하므로 중복 알림은 생기지 않는다.
-  while (schedulingLock) {
-    try { await schedulingLock; } catch {}
-  }
-
-  schedulingLock = (async () => {
+  return inOrder(async () => {
     const times = await getSlotTimes();
     // 추천을 먼저 받는다 — 지운 뒤 기다리다 백그라운드 작업이 끊기면 알림이 비어버린다
     const pick = slots.includes('morning') ? await morningPick(times.morning) : null;
-    await cancelSlotNotifications();
-    if (slots.length === 0) return;
+    await cancelSlotsNow();
+    // 기다리는 사이 알림을 껐으면 예약하지 않는다 (켤 때는 켬 플래그를 먼저 저장하고 부른다)
+    if (slots.length === 0 || !(await getNotificationsEnabled())) return;
 
     for (const slot of slots) {
       const cfg = times[slot];
@@ -271,9 +278,7 @@ export async function scheduleSlotNotifications(slots: NotifSlot[], weather?: We
         console.warn('[scheduleSlotNotifications] skip', slot, err);
       }
     }
-  })();
-
-  try { await schedulingLock; } finally { schedulingLock = null; }
+  });
 }
 
 /**

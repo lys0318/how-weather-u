@@ -1,3 +1,4 @@
+-- 1.9.1에서 0002 → 0021로 이름만 바꿈 (002_bookmarks와 버전 숫자가 겹쳤다)
 -- 광고 시청 보상 기록 테이블
 -- 사용자가 보상형 광고 1편 시청 = 오늘 1회 추가 사용 가능
 CREATE TABLE IF NOT EXISTS public.ad_rewards (

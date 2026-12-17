@@ -83,10 +83,10 @@ export default function HomeScreen() {
     staleMinutes,
     refetch,
   } = useWeather();
-  const { message, loading: messageLoading, error: messageError, generate } = useMessage();
+  const { message, loading: messageLoading, error: messageError, generate, setLimitError } = useMessage();
   const { t, lang } = useI18n();
   const { isGuest, user } = useAuth();
-  const { isPremium } = usePremium();
+  const { adsAllowed } = usePremium();
   const [pickerOpen, setPickerOpen] = useState(false);
   // 관심 지역 창 — 'add'면 열자마자 지역 추가부터 (위치 권한이 없을 때)
   const [placeOpen, setPlaceOpen] = useState<'list' | 'add' | null>(null);
@@ -247,7 +247,7 @@ export default function HomeScreen() {
     lastInputs.current = { mood: mood.trim() || undefined, situation: situation.trim() || undefined, style: msgStyle };
     lastPref.current = pref;
     if (msgStyle !== 'default') logAppEvent('style');
-    runWithGate(() => generate(weather, pref, lastInputs.current), undefined, isPremium);
+    runWithGate(() => generate(weather, pref, lastInputs.current), { adsAllowed, onCapped: setLimitError });
     setMood(''); setSituation('');
   };
 
@@ -536,7 +536,7 @@ export default function HomeScreen() {
               {/* 다시 시도는 광고 없이 — 실패한 것도 서버엔 오늘 횟수로 남는다 */}
               {weather && lastPref.current && !messageLoading && !isLimitError(messageError) && (
                 <TouchableOpacity
-                  onPress={() => runWithGate(() => generate(weather, lastPref.current!, lastInputs.current), undefined, isPremium, true)}
+                  onPress={() => runWithGate(() => generate(weather, lastPref.current!, lastInputs.current), { adsAllowed, onCapped: setLimitError, noAd: true })}
                   style={styles.letterRetry}
                   hitSlop={8}
                 >

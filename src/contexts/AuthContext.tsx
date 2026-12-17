@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase';
 import { cancelAllNotifications } from '../services/notification';
 import { setUserContext, captureMessage } from '../lib/sentry';
 import { waitForLinkOrReturn } from '../utils/oauthWait';
-import { clearAccountData, setStorageUser, hasScopedData, moveScopedData, removeScopedData } from '../utils/storage';
+import { clearAccountData, setStorageUser, hasScopedData, moveScopedData, removeScopedData, adoptLegacyData } from '../utils/storage';
 import { AuthUser, shouldMoveGuestData } from '../constants/place';
 import { resetPlaceState } from '../services/weather';
 import { invalidateProfileCache } from '../services/profile';
@@ -81,11 +81,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // 관심 지역·찜은 폰 안에 계정별로 둔다 → 계정이 바뀔 때마다 어느 계정 것을 읽을지 바꾼다.
   // 이벤트가 겹쳐 와도 순서대로 처리되게 한 줄로 잇는다.
+  // 메시지 기록·프로필도 계정별이라, 로그아웃 버튼이 아닌 경로(세션 만료·SIGNED_OUT·계정 변경)로 바뀌어도 여기서 함께 바뀐다.
   const userRef = useRef<AuthUser | null>(null);
   const userChain = useRef<Promise<void>>(Promise.resolve());
+  const restored = useRef(false);
   const applyUser = useCallback((s: Session | null) => {
     const next: AuthUser | null = s?.user ? { id: s.user.id, anon: s.user.is_anonymous ?? false } : null;
     const run = async () => {
+      // 처음 복원한 세션 = 1.9.0까지 계정 구분 없이 둔 기록의 주인
+      if (!restored.current) {
+        restored.current = true;
+        await adoptLegacyData(next?.id ?? null);
+      }
       const prev = userRef.current;
       if (prev?.id === next?.id) return; // 토큰 갱신 등 같은 계정
       // 게스트가 구글·카카오로 로그인하면 새 계정이 된다 — 새 계정이 비어 있을 때만 게스트 것을 옮긴다
@@ -94,7 +101,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       userRef.current = next;
       setStorageUser(next?.id ?? null);
+      invalidateProfileCache();
       resetPlaceState(); // 이전 계정 지역의 날씨가 남지 않게
+      if (prev) pushWidget().catch(() => {}); // 위젯의 이전 계정 고정 메시지를 내린다
     };
     userChain.current = userChain.current.then(run).catch(() => {});
     return userChain.current;
@@ -284,9 +293,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const u = userRef.current;
     if (u?.anon) await removeScopedData(u.id);
     await supabase.auth.signOut();
-    // 같은 폰에서 다른 계정으로 들어와도 이전 계정의 기록·프로필·위젯 고정 메시지가 안 보이게
+    // 로그아웃 버튼으로 나가면 그 계정의 메시지 기록도 지운다 (다른 경로로 나가도 계정별 키라 다음 사람에게는 안 보인다)
     invalidateProfileCache();
-    try { await clearAccountData(); } catch {}
+    if (u) { try { await clearAccountData(u.id); } catch {} }
     pushWidget().catch(() => {});
   }, []);
 
@@ -323,7 +332,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // 로컬 데이터 정리
     try { await cancelAllNotifications(); } catch {}
     // 위젯(네이티브 저장소)에 메시지가 남지 않게 날씨 브리핑으로 바꿔 둔 뒤 전부 지운다
-    try { await clearAccountData(); await pushWidget(); } catch {}
+    try { await clearAccountData(sess.user.id); await pushWidget(); } catch {}
     try { await AsyncStorage.clear(); } catch {}
     invalidateProfileCache();
 

@@ -11,7 +11,7 @@ import { generateActivity as fetchActivity, generateFood as fetchFood } from '..
 import { generateFortune as fetchFortune } from '../services/fortune';
 import { runWithGate } from '../hooks/useGenerationGate';
 import { fetchTodayUsage } from '../services/usage';
-import { prettifyError, isLimitError } from '../services/backend';
+import { prettifyError, isLimitError, GenError } from '../services/backend';
 import { Preference } from '../constants/weather';
 import { logAppEvent } from '../services/appEvent';
 import AppBanner from '../components/AppBanner';
@@ -31,13 +31,15 @@ type Card = 'msg' | 'act' | 'food' | 'fort';
 
 export default function MessagingScreen() {
   const { weather } = useWeather();
-  const { message, loading: msgLoading, error: msgError, generate: generateMsg } = useMessage();
-  const { result: activity, loading: actLoading, error: actError, generate: generateActivity } = useGenerator(fetchActivity);
-  const { result: food, loading: foodLoading, error: foodError, generate: generateFood } = useGenerator(fetchFood);
-  const { result: fortune, loading: fortLoading, error: fortError, generate: generateFortune } = useGenerator(fetchFortune);
+  const { message, loading: msgLoading, error: msgError, generate: generateMsg, setLimitError: msgCapped } = useMessage();
+  const { result: activity, loading: actLoading, error: actError, generate: generateActivity, setLimitError: actCapped } = useGenerator(fetchActivity);
+  const { result: food, loading: foodLoading, error: foodError, generate: generateFood, setLimitError: foodCapped } = useGenerator(fetchFood);
+  const { result: fortune, loading: fortLoading, error: fortError, generate: generateFortune, setLimitError: fortCapped } = useGenerator(fetchFortune);
+  // 하루 상한이면 그 카드에 한도 안내를 띄운다
+  const capped: Record<Card, () => void> = { msg: msgCapped, act: actCapped, food: foodCapped, fort: fortCapped };
   const { t } = useI18n();
   const { isGuest } = useAuth();
-  const { isPremium } = usePremium();
+  const { isPremium, adsAllowed } = usePremium();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [genPrefs, setGenPrefsState] = useState<GenPrefs>(DEFAULT_GEN_PREFS);
   const [actSheet, setActSheet] = useState(false);
@@ -54,14 +56,14 @@ export default function MessagingScreen() {
   const lastRuns = useRef<Partial<Record<Card, () => Promise<boolean>>>>({});
   const gate = (card: Card, run: () => Promise<boolean>) => {
     lastRuns.current[card] = run;
-    return runWithGate(run, undefined, isPremium).finally(loadTickets);
+    return runWithGate(run, { adsAllowed, onCapped: capped[card] }).finally(loadTickets);
   };
   // 다시 시도는 광고 없이 — 실패한 생성도 서버엔 오늘 횟수로 남아 그냥 다시 누르면 광고가 나온다
-  const retryBtn = (card: Card, error: string | null, loading: boolean) => {
+  const retryBtn = (card: Card, error: GenError | null, loading: boolean) => {
     const run = lastRuns.current[card];
     if (!error || loading || !run || isLimitError(error)) return null;
     return (
-      <TouchableOpacity onPress={() => runWithGate(run, undefined, isPremium, true).finally(loadTickets)} style={styles.retry} hitSlop={8}>
+      <TouchableOpacity onPress={() => runWithGate(run, { adsAllowed, onCapped: capped[card], noAd: true }).finally(loadTickets)} style={styles.retry} hitSlop={8}>
         <Text style={styles.retryText}>{t('common.retry')}</Text>
       </TouchableOpacity>
     );

@@ -14,8 +14,9 @@ export interface Profile {
   starSign?: string;     // 'aries'|'taurus'|...|'pisces'
 }
 
-// 'none' = 아직 조회 안 함, null = 조회했으나 없음/게스트
-let _cache: Profile | null | 'none' = 'none';
+// 어느 계정 것인지 같이 둔다 — 로그아웃 없이 세션이 바뀌어도(만료 후 다른 계정 로그인 등) 이전 계정 프로필을 쓰지 않게.
+// null = 아직 조회 안 함. p가 null이면 조회했으나 없음
+let _cache: { uid: string; p: Profile | null } | null = null;
 
 function rowToProfile(r: Record<string, unknown>): Profile {
   return {
@@ -33,7 +34,7 @@ function rowToProfile(r: Record<string, unknown>): Profile {
 export async function getMyProfile(): Promise<Profile | null> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) { _cache = null; return null; }
+    if (!session) return null;
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
@@ -44,7 +45,7 @@ export async function getMyProfile(): Promise<Profile | null> {
       return null;
     }
     const p = data ? rowToProfile(data as Record<string, unknown>) : null;
-    _cache = p;
+    _cache = { uid: session.user.id, p };
     return p;
   } catch (e) {
     console.warn('[profile] fetch exception:', e);
@@ -54,7 +55,9 @@ export async function getMyProfile(): Promise<Profile | null> {
 
 /** 캐시 우선 조회 (생성 시 사용 — 매번 네트워크 X) */
 export async function getCachedProfile(): Promise<Profile | null> {
-  if (_cache !== 'none') return _cache;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return null;
+  if (_cache?.uid === session.user.id) return _cache.p;
   return getMyProfile();
 }
 
@@ -75,9 +78,9 @@ export async function upsertMyProfile(p: Profile): Promise<void> {
   };
   const { error } = await supabase.from('profiles').upsert(row, { onConflict: 'user_id' });
   if (error) throw new Error(error.message);
-  _cache = p;
+  _cache = { uid: session.user.id, p };
 }
 
 export function invalidateProfileCache(): void {
-  _cache = 'none';
+  _cache = null;
 }

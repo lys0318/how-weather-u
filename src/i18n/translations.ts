@@ -402,7 +402,7 @@ export const translations = {
       gotIt: '확인',
     },
     errors: {
-      limit: '🌙 오늘의 한도를 모두 사용하셨어요.\n광고 보고 더 받아보거나, 내일 다시 만나요!',
+      limit: '🌙 오늘은 여기까지 만들 수 있어요.\n내일 다시 만나요!',
       network: '📡 인터넷 연결을 확인해주세요',
       auth: '🔐 로그인이 만료됐어요. 다시 로그인해주세요',
       tooFast: '⏳ 너무 빠르게 요청하셨어요. 잠시 후 다시 시도해주세요',
@@ -860,7 +860,7 @@ export const translations = {
       gotIt: 'Got it',
     },
     errors: {
-      limit: "🌙 You've used all of today's quota.\nWatch an ad for more, or come back tomorrow!",
+      limit: "🌙 That's all for today.\nCome back tomorrow!",
       network: '📡 Please check your internet connection',
       auth: '🔐 Your session expired. Please sign in again',
       tooFast: '⏳ Too many requests. Please try again in a moment',

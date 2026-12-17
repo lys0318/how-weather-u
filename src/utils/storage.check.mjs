@@ -26,7 +26,8 @@ registerHooks({
     ? { format: 'module', source: mocks[u.slice(5)], shortCircuit: true }
     : next(u, c)),
 });
-const { moveScopedData } = await import('./storage.ts');
+const { moveScopedData, setStorageUser, saveEntry, getMessages, getWidgetChoice, setWidgetChoice,
+  adoptLegacyData, clearAccountData } = await import('./storage.ts');
 
 const fill = () => {
   globalThis.store.clear();
@@ -46,5 +47,47 @@ fill(); globalThis.failSet = true;
 await moveScopedData('guest', 'me');
 assert.equal(globalThis.store.get('savedRegions:guest'), '[{"cd":"1"}]');
 assert.equal(globalThis.store.get('favPlaces:guest'), '[{"id":"p"}]');
+
+// 메시지 기록은 계정별 — 세션이 만료되거나 다른 계정으로 바뀌어도 이전 계정 것이 안 보인다 (1.9.1)
+globalThis.store.clear(); globalThis.failSet = false;
+setStorageUser('A');
+await saveEntry('A의 기록', '☀️', 'clear', 'activity');
+await setWidgetChoice({ kind: 'message', id: 'x', text: 'A의 고정 메시지' });
+setStorageUser('B');
+assert.deepEqual(await getMessages(), []);
+assert.deepEqual(await getWidgetChoice(), { kind: 'auto' });
+setStorageUser(null);
+assert.deepEqual(await getMessages(), []);
+setStorageUser('A');
+assert.equal((await getMessages())[0].text, 'A의 기록');
+
+// 명시적 로그아웃은 그 계정 기록만 지운다
+await clearAccountData('A');
+assert.deepEqual(await getMessages(), []);
+
+// 1.9.0까지의 계정 구분 없는 키 → 앱이 복원한 계정 것으로 옮기고 옛 키는 지운다
+const legacy = () => {
+  globalThis.store.clear();
+  globalThis.store.set('messages', JSON.stringify([{ id: '1', text: 'old', generatedAt: new Date().toISOString(), isBookmarked: false }]));
+  globalThis.store.set('widgetMsgChoice', '{"kind":"brief"}');
+  globalThis.store.set('gameSeenResult', '2026-12-17');
+};
+legacy();
+await adoptLegacyData('A');
+setStorageUser('A');
+assert.equal((await getMessages())[0].text, 'old');
+assert.deepEqual(await getWidgetChoice(), { kind: 'brief' });
+assert.equal(globalThis.store.get('gameSeenResult:A'), '2026-12-17');
+assert.equal(globalThis.store.has('messages'), false);
+// 복원된 계정이 없으면(세션 만료) 주인을 알 수 없어 지운다
+legacy();
+await adoptLegacyData(null);
+assert.equal(globalThis.store.has('messages'), false);
+assert.equal(globalThis.store.has('widgetMsgChoice'), false);
+// 옮기다 실패하면 옛 키를 남긴다
+legacy(); globalThis.failSet = true;
+await adoptLegacyData('A');
+assert.equal(globalThis.store.has('messages'), true);
+globalThis.failSet = false;
 
 console.log('storage.check OK');
