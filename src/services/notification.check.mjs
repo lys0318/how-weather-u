@@ -18,7 +18,7 @@ const mocks = {
     export const NotifSlot = null, SlotTime = null;
     export const getNotificationsEnabled = async () => globalThis.enabled;
     export const getNotifSlots = async () => ['morning'];
-    export const getNotifTimes = async () => ({});
+    export const getNotifTimes = async () => globalThis.times ?? {};
     export const getLastCoords = async () => ({ lat: 37.5, lon: 127 });`,
   '../i18n': 'export const translate = (k) => k; export const getCurrentLang = () => "ko";',
   '../constants/weather': `export const WeatherInfo = null, MONTH_EN_SHORT = [];
@@ -59,5 +59,16 @@ const p = notif.scheduleSlotNotifications(['morning'], weather);
 await tick(); globalThis.releasePick();
 await p;
 assert.equal(globalThis.scheduled.length, 1);
+
+// 아침·점심·저녁 모두 시각을 바꿀 수 있고(1.9.3), 기본 시각은 고를 수 있는 범위 안에 있다
+for (const slot of ['morning', 'lunch', 'evening']) {
+  const r = notif.SLOT_RANGE[slot], d = notif.SLOT_CONFIG[slot].hour * 60 + notif.SLOT_CONFIG[slot].minute;
+  assert.ok(r, `${slot} 시각을 바꿀 수 없음`);
+  assert.ok(r.min <= d && d <= r.max && r.min % 30 === 0 && r.max % 30 === 0, `${slot} 범위가 어긋남`);
+}
+// 바꾼 점심 시각에 예약된다
+globalThis.times = { lunch: { hour: 11, minute: 30 } };
+await notif.scheduleSlotNotifications(['lunch'], weather);
+assert.deepEqual(globalThis.scheduled.map((n) => [n.trigger.hour, n.trigger.minute]), [[11, 30]]);
 console.log('notification.check OK');
 process.exit(0); // 4초 대기 타이머가 남아도 끝낸다

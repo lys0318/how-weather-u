@@ -18,6 +18,8 @@ export interface WaitOptions {
   returnGraceMs?: number;
   /** 전체 대기 상한 */
   maxWaitMs?: number;
+  /** 로그인 창이 이미 닫혔다(dismiss). 앱이 벌써 앞에 있으면 '복귀' 이벤트가 다시 오지 않으므로 바로 유예만 준다. */
+  browserClosed?: boolean;
   /** 테스트 주입용. 기본은 실제 AppState. */
   appState?: Pick<typeof AppState, 'currentState' | 'addEventListener'>;
 }
@@ -51,15 +53,19 @@ export function waitForLinkOrReturn(
     // 전환 없이 곧바로 active 이벤트가 오는 경우에 조기 종료하지 않도록 하기 위함.
     let wentBackground = appState.currentState !== 'active';
 
+    const startGrace = () => {
+      graceTimer ??= setTimeout(() => finish(null), returnGraceMs); // 이미 판정 대기 중이면 그대로
+    };
+
     const sub = appState.addEventListener('change', (state: AppStateStatus) => {
       if (done) return;
       if (state !== 'active') {
         wentBackground = true;
         return;
       }
-      if (!wentBackground) return;
-      if (graceTimer) return; // 이미 판정 대기 중
-      graceTimer = setTimeout(() => finish(null), returnGraceMs);
+      if (wentBackground) startGrace();
     });
+
+    if (opts.browserClosed && !wentBackground) startGrace();
   });
 }

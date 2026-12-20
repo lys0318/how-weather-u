@@ -7,15 +7,16 @@ import { buildBriefLine } from './brief';
 import { fetchTopPick, ymdFor, crowdLevel, Recommendation } from './tourMap';
 import { getLastCoords } from '../utils/storage';
 
-// 시간대별 기본 발송 시각 — 아침·저녁(=퇴근)은 설정에서 바꿀 수 있다 (getSlotTimes)
+// 시간대별 기본 발송 시각 — 설정에서 바꿀 수 있다 (getSlotTimes). 저녁 시각 = 퇴근 시각
 export const SLOT_CONFIG: Record<NotifSlot, SlotTime> = {
   morning: { hour: 7, minute: 0 },
   lunch: { hour: 12, minute: 30 },
   evening: { hour: 19, minute: 0 },
 };
 // 설정에서 고를 수 있는 범위 (30분 단위)
-export const SLOT_RANGE: Partial<Record<NotifSlot, { min: number; max: number }>> = {
+export const SLOT_RANGE: Record<NotifSlot, { min: number; max: number }> = {
   morning: { min: 5 * 60, max: 10 * 60 + 30 },
+  lunch: { min: 11 * 60, max: 14 * 60 },
   evening: { min: 16 * 60, max: 22 * 60 },
 };
 

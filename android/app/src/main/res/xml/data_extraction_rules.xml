@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 이상: 구글 백업은 화면 잠금으로 암호화될 때만 올린다 (로그인 정보가 RKStorage에 있음). 폰끼리 직접 옮기기는 그대로 -->
+<data-extraction-rules>
+  <cloud-backup disableIfNoEncryptionCapabilities="true"/>
+</data-extraction-rules>

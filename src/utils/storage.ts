@@ -16,7 +16,7 @@ const KEYS = {
   BOOKMARKS: 'bookmarks',                         // 안 쓰는 옛 키 — 남아 있으면 지운다
   NOTIFICATIONS_ENABLED: 'notificationsEnabled', // 푸시 알림 켬/끔
   NOTIF_SLOTS: 'notifSlots',                     // 받을 시간대 (아침/점심/저녁)
-  NOTIF_TIMES: 'notifTimes',                     // 사용자가 바꾼 알림 시각 (아침·저녁=퇴근)
+  NOTIF_TIMES: 'notifTimes',                     // 사용자가 바꾼 알림 시각 (저녁=퇴근)
   GUIDE_DISMISSED: 'guideDismissedDate',         // 사용 안내 '오늘 하루 안 보기' 날짜
   GEN_PREFS: 'genPrefs',                          // 생성 시 칩 선택 기본값 (실내외/혼자같이/요리종류)
   PROFILE_PROMPTED: 'profilePrompted',            // 로그인 후 프로필 작성 1회 유도 여부

@@ -3,8 +3,8 @@ import { Session, User } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import * as AuthSession from 'expo-auth-session';
-import * as QueryParams from 'expo-auth-session/build/QueryParams';
 import { supabase } from '../lib/supabase';
+import { createSessionFromUrl } from '../lib/authCallback';
 import { cancelAllNotifications } from '../services/notification';
 import { setUserContext, captureMessage } from '../lib/sentry';
 import { waitForLinkOrReturn } from '../utils/oauthWait';
@@ -40,32 +40,6 @@ export function useAuth(): AuthContextValue {
 // 로그인 기록(실패하면 Sentry로도 감)에 토큰·코드 값이 남지 않게 지운다
 const redactUrl = (u: string) =>
   u.replace(/([?#&](?:access_token|refresh_token|provider_token|provider_refresh_token|code)=)[^&#]+/g, '$1…');
-
-async function createSessionFromUrl(url: string): Promise<Session | null> {
-  const { params, errorCode } = QueryParams.getQueryParams(url);
-  if (errorCode) throw new Error(`OAuth 에러: ${errorCode}`);
-
-  const { access_token, refresh_token, code } = params;
-
-  // PKCE 플로우 (Supabase v2 기본): ?code=xxx
-  if (code) {
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) throw error;
-    return data.session;
-  }
-
-  // Implicit 플로우: #access_token=xxx
-  if (access_token && refresh_token) {
-    const { data, error } = await supabase.auth.setSession({
-      access_token,
-      refresh_token,
-    });
-    if (error) throw error;
-    return data.session;
-  }
-
-  return null;
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -122,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const linkingSub = Linking.addEventListener('url', ({ url }) => {
       log(`[link] ${redactUrl(url).slice(0, 120)}`);
-      if (url.includes('access_token') || url.includes('code=') || url.includes('error')) {
+      if (url.includes('code=') || url.includes('error')) {
         createSessionFromUrl(url)
           .then((s) => log(`[link-session] ${!!s}`))
           .catch((err) => log(`[link-err] ${err.message}`));
@@ -132,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     Linking.getInitialURL().then((url) => {
       if (url) {
         log(`[init-url] ${redactUrl(url).slice(0, 100)}`);
-        if (url.includes('access_token') || url.includes('code=') || url.includes('error')) {
+        if (url.includes('code=') || url.includes('error')) {
           createSessionFromUrl(url).catch(() => {});
         }
       }
@@ -172,7 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     const tempLinkSub = Linking.addEventListener('url', ({ url }) => {
       if (
-        (url.includes('code=') || url.includes('access_token') || url.includes('error')) &&
+        (url.includes('code=') || url.includes('error')) &&
         linkResolve
       ) {
         log(`[link-race-hit:${provider}] ${redactUrl(url).slice(0, 80)}`);
@@ -244,16 +218,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       tempLinkSub.remove();
       return;
     } else if (winner.result.type === 'dismiss') {
-      // 카카오톡이 설치돼 있으면 카카오 인증 페이지가 뜨자마자 카카오톡 앱으로
-      // 전환된다. 그 순간 Custom Tab은 dismiss로 응답하지만 로그인은 진행 중이다.
-      //
-      // 예전엔 여기서 3초만 기다렸는데, 사용자가 카카오톡에서 승인 버튼을 누르기엔
-      // 턱없이 짧아 매번 우리가 먼저 포기했다(Supabase에 콜백이 아예 안 남음).
-      // 고정 타이머 대신 "사용자가 우리 앱으로 돌아왔는가"를 기준으로 판단한다.
-      // - 승인하면 딥링크가 들어온다 → 성공
-      // - 취소하고 직접 돌아오면 앱이 active가 된다 → 그때부터 짧은 유예 후 실패
+      // 안드로이드는 창이 닫히면 이유와 상관없이 dismiss를 준다 — 로그인을 마친 링크가 곧 올 수도,
+      // 사용자가 그냥 닫은 것일 수도 있다. 앱이 이미 앞에 있으면 링크를 잠깐만 더 기다리고 끝낸다
+      // (예전엔 여기서 3분 상한까지 기다려 로그인 버튼이 잠겼다).
+      // 다른 앱에 가 있으면 돌아올 때까지 기다린다.
       log(`[dismiss-wait-return:${provider}]`);
-      const outcome = await waitForLinkOrReturn(linkPromise.then((r) => r.url));
+      const outcome = await waitForLinkOrReturn(linkPromise.then((r) => r.url), { browserClosed: true });
       tempLinkSub.remove();
       if (outcome) {
         log(`[dismiss-link-caught:${provider}]`);

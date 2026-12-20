@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9~11: 로그인 정보·찜·기록이 든 DB는 암호화된 백업이나 폰끼리 직접 옮길 때만 -->
+<full-backup-content>
+  <include domain="database" path="." requireFlags="clientSideEncryption"/>
+  <include domain="database" path="." requireFlags="deviceToDeviceTransfer"/>
+</full-backup-content>

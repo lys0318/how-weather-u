@@ -74,7 +74,7 @@ export default function SettingsScreen() {
   const [notifToggling, setNotifToggling] = useState(false);
   // 선택된 시간대 (아침/점심/저녁)
   const [slots, setSlots] = useState<NotifSlot[]>(['morning', 'lunch', 'evening']);
-  // 시간대별 알림 시각 (아침·저녁은 바꿀 수 있음)
+  // 시간대별 알림 시각
   const [times, setTimes] = useState<Record<NotifSlot, SlotTime>>(SLOT_CONFIG);
 
   const userName =
@@ -284,10 +284,9 @@ export default function SettingsScreen() {
     }
   };
 
-  /** 아침·저녁(퇴근) 알림 시각을 30분 단위로 옮긴다 */
+  /** 알림 시각을 30분 단위로 옮긴다 */
   const shiftTime = async (slot: NotifSlot, delta: number) => {
     const range = SLOT_RANGE[slot];
-    if (!range) return;
     const cur = times[slot].hour * 60 + times[slot].minute;
     const m = Math.min(range.max, Math.max(range.min, cur + delta));
     if (m === cur) return;
@@ -442,13 +441,6 @@ export default function SettingsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('settings.notifTitle')}</Text>
         <Text style={styles.desc}>{t('settings.notifDesc')}</Text>
-        <Text style={styles.subDesc}>
-          {t('settings.notifSubDesc', {
-            morning: formatSlotTime(times.morning),
-            lunch: formatSlotTime(times.lunch),
-            evening: formatSlotTime(times.evening),
-          })}
-        </Text>
       </View>
 
       {/* 알림 ON/OFF 토글 */}
@@ -478,67 +470,60 @@ export default function SettingsScreen() {
         <Text style={styles.previewBtnText}>{t('settings.notifPreview')}</Text>
       </TouchableOpacity>
 
-      {/* 시간대 선택 (알림 켜져있을 때만 활성) */}
+      {/* 시간대별 한 줄: 스위치로 켜고 끄고, 켠 줄에서 시각을 바꾼다 (알림 켜져있을 때만) */}
       {notifEnabled && (
         <View style={styles.slotsCard}>
           <Text style={styles.slotsTitle}>{t('settings.slotsTitle')}</Text>
-          <Text style={styles.slotsSub}>{t('settings.slotsSub')}</Text>
-          <View style={styles.slotsRow}>
-            {(['morning', 'lunch', 'evening'] as NotifSlot[]).map((s) => {
-              const active = slots.includes(s);
-              const timeLabel = formatSlotTime(times[s]);
-              return (
-                <TouchableOpacity
-                  key={s}
-                  style={[styles.slotChip, active && styles.slotChipActive]}
-                  onPress={() => toggleSlot(s)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.slotChipLabel, active && styles.slotChipLabelActive]}>
-                    {t(SLOT_LABEL_KEY[s])}
-                  </Text>
-                  <Text style={[styles.slotChipTime, active && styles.slotChipTimeActive]}>
-                    {timeLabel}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          {slots.length === 0 && (
-            <Text style={styles.slotsWarn}>{t('settings.slotsWarn')}</Text>
-          )}
-          {(['morning', 'evening'] as NotifSlot[]).map((s) => {
-            const range = SLOT_RANGE[s]!;
+          {(['morning', 'lunch', 'evening'] as NotifSlot[]).map((s, i) => {
+            const active = slots.includes(s);
+            const range = SLOT_RANGE[s];
             const m = times[s].hour * 60 + times[s].minute;
-            const label = t(s === 'morning' ? 'settings.timeMorning' : 'settings.timeEvening');
+            const label = t(SLOT_LABEL_KEY[s]);
             return (
-              <View key={s} style={styles.timeRow}>
-                <Text style={styles.timeLabel}>{label}</Text>
-                <TouchableOpacity
-                  style={styles.timeBtn}
-                  onPress={() => shiftTime(s, -30)}
-                  disabled={m <= range.min}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('settings.timeEarlier', { label })}
-                  hitSlop={8}
-                >
-                  <Text style={[styles.timeBtnText, m <= range.min && styles.timeBtnOff]}>‹</Text>
-                </TouchableOpacity>
-                <Text style={styles.timeValue}>{formatSlotTime(times[s])}</Text>
-                <TouchableOpacity
-                  style={styles.timeBtn}
-                  onPress={() => shiftTime(s, 30)}
-                  disabled={m >= range.max}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('settings.timeLater', { label })}
-                  hitSlop={8}
-                >
-                  <Text style={[styles.timeBtnText, m >= range.max && styles.timeBtnOff]}>›</Text>
-                </TouchableOpacity>
+              <View key={s} style={[styles.timeRow, i > 0 && styles.timeRowLine]}>
+                <Text style={[styles.timeLabel, active && styles.timeLabelOn]}>{label}</Text>
+                {active && (
+                  <>
+                    <TouchableOpacity
+                      style={styles.timeBtn}
+                      onPress={() => shiftTime(s, -30)}
+                      disabled={m <= range.min}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('settings.timeEarlier', { label })}
+                      hitSlop={8}
+                    >
+                      <Text style={[styles.timeBtnText, m <= range.min && styles.timeBtnOff]}>‹</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.timeValue}>{formatSlotTime(times[s])}</Text>
+                    <TouchableOpacity
+                      style={styles.timeBtn}
+                      onPress={() => shiftTime(s, 30)}
+                      disabled={m >= range.max}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('settings.timeLater', { label })}
+                      hitSlop={8}
+                    >
+                      <Text style={[styles.timeBtnText, m >= range.max && styles.timeBtnOff]}>›</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+                <Switch
+                  style={styles.timeSwitch}
+                  value={active}
+                  onValueChange={() => toggleSlot(s)}
+                  accessibilityLabel={label}
+                  trackColor={{ false: COLORS.paper3, true: COLORS.ember }}
+                  thumbColor={'#ffffff'}
+                />
               </View>
             );
           })}
-          <Text style={styles.timeHint}>{t('settings.timeHint')}</Text>
+          {slots.length === 0 && (
+            <Text style={styles.slotsWarn}>{t('settings.slotsWarn')}</Text>
+          )}
+          {slots.includes('morning') && (
+            <Text style={styles.timeHint}>{t('settings.timeHint')}</Text>
+          )}
         </View>
       )}
 
@@ -613,7 +598,7 @@ export default function SettingsScreen() {
       {/* 앱 정보 */}
       <View style={styles.appInfo}>
         <Text style={styles.appName}>하우웨더유</Text>
-        <Text style={styles.appVersion}>v1.9.2</Text>
+        <Text style={styles.appVersion}>v1.9.3</Text>
       </View>
       </ScrollView>
       <ProfileEditor visible={profileOpen} onClose={() => setProfileOpen(false)} />
@@ -749,11 +734,12 @@ const styles = StyleSheet.create({
   slotChipActive: { borderColor: COLORS.ember, backgroundColor: COLORS.emberSoft },
   slotChipLabel: { color: COLORS.ink2, fontSize: 13.5, fontWeight: '600', marginBottom: 4 },
   slotChipLabelActive: { color: COLORS.emberD },
-  slotChipTime: { fontFamily: FONTS.mono, color: COLORS.ink3, fontSize: 10.5 },
-  slotChipTimeActive: { color: COLORS.ember },
   slotsWarn: { color: COLORS.danger, fontSize: 12, marginTop: 10, textAlign: 'center' },
-  timeRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
-  timeLabel: { flex: 1, color: COLORS.ink2, fontSize: 13.5 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
+  timeRowLine: { borderTopWidth: 1, borderTopColor: COLORS.line2 },
+  timeLabel: { flex: 1, color: COLORS.ink3, fontSize: 14 },
+  timeLabelOn: { color: COLORS.ink, fontWeight: '600' },
+  timeSwitch: { marginLeft: 10 },
   timeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.paper, borderWidth: 1, borderColor: COLORS.line },
   timeBtnText: { color: COLORS.ember, fontSize: 20, lineHeight: 22, fontWeight: '600' },
   timeBtnOff: { color: COLORS.line },

@@ -40,10 +40,10 @@ src/
 │   └── bookmarks.ts          북마크 클라우드 동기화
 │   ├── tourMap.ts            날씨 맵 데이터·추천 (tour-map 호출, 10분 캐시)
 │   └── appEvent.ts           앱 열림·지도 사용 기록 (app_event, 하루 1행)
-├── contexts/AuthContext.tsx  구글·카카오 OAuth (실제는 implicit — 토큰이 콜백 URL로 옴, 로그엔 값을 지움 + WebBrowser/Linking race). 로그아웃 시 기기 기록·프로필 캐시 삭제
+├── contexts/AuthContext.tsx  구글·카카오 OAuth (PKCE 1.9.3~ — 콜백 URL엔 한 번 쓰는 코드만, 로그엔 값을 지움 + WebBrowser/Linking race). 로그아웃 시 기기 기록·프로필 캐시 삭제
 ├── constants/weather.ts      WeatherCondition / WeatherInfo / ForecastSlot 타입
 ├── utils/storage.ts          AsyncStorage (메시지/북마크/설정/알림 플래그)
-└── lib/                      supabase.ts, sentry.ts
+└── lib/                      supabase.ts(PKCE용 crypto 채움), authCallback.ts(코드→세션 교환 한 번만), sentry.ts
 
 supabase/functions/    Edge Functions (Deno)
 ├── _shared/
@@ -93,7 +93,7 @@ supabase/functions/    Edge Functions (Deno)
 
 ### 알림
 - 고른 시간대(아침 7:00·점심 12:30·저녁 19:00)마다 DAILY 트리거 1개씩 예약 (`scheduleSlotNotifications`), 날씨가 갱신되면 본문을 바꿔 다시 예약
-- 아침·저녁 시각은 설정에서 30분 단위로 바꿈 (1.8.13~, `getSlotTimes`). 저녁 시각 = 퇴근 시각 — 아침 알림에 그 시각 비·눈 소식 한 줄 (`commuteSlot`, 확인: `node src/constants/commute.check.mjs`). 예보가 ~24h라 전날 퇴근 시각 이후에 다시 예약돼야(백그라운드 1시간 주기·앱 열기) 붙는다
+- 시간대마다 설정에서 스위치로 켜고 끄고 시각을 30분 단위로 바꿈 (`getSlotTimes`·`SLOT_RANGE`, 점심은 1.9.3~). 저녁 시각 = 퇴근 시각 — 아침 알림에 그 시각 비·눈 소식 한 줄 (`commuteSlot`, 확인: `node src/constants/commute.check.mjs`). 예보가 ~24h라 전날 퇴근 시각 이후에 다시 예약돼야(백그라운드 1시간 주기·앱 열기) 붙는다
 - 예약·취소(게임 결과 포함)는 한 줄로 차례대로(`inOrder`) — 중복 알림 방지 + 예약 중 끄면 다시 살아나지 않음 (확인: `node src/services/notification.check.mjs`)
 - `notificationsEnabled` 플래그 false면 자동 재예약 안 함
 
@@ -118,7 +118,7 @@ cd android && ./gradlew clean bundleRelease
 - **버전 올릴 때**: `android/app/build.gradle`의 versionCode/versionName + `app.json`의 version/versionCode + `SettingsScreen.tsx` 표시 버전, 3곳 동시
 - **Edge Function 배포**: `SUPABASE_ACCESS_TOKEN=... npx supabase functions deploy <name> --project-ref uxjpsnkecvztwlcbwwuq --no-verify-jwt`
 - **DB 마이그레이션**: Supabase Management API 또는 대시보드 SQL Editor (`supabase/migrations/`, 번호 순서대로. 대시보드에서 직접 바꾸면 파일에도 남길 것). 파일 번호는 겹치면 안 됨 — 확인: `node supabase/migrations/migrations.check.mjs`
-- **테스트**: `npm test` (모든 `*.check.*`를 한 번에, Node 23.5+)
+- **테스트**: `npm test` (모든 `*.check.*`를 한 번에, Node 23.5+). main 푸시·PR마다 GitHub Actions(`.github/workflows/check.yml`)가 타입·lint·테스트를 돌림
 - **lint**: `npm run lint` (ESLint 9 flat config `eslint.config.js`, 서식은 prettier 별도). 오류 0 유지, 경고는 any·exhaustive-deps 위주
 
 ## 주의사항 (과거 트러블)
@@ -126,6 +126,7 @@ cd android && ./gradlew clean bundleRelease
 - **패키지 추가 시 버전 충돌 주의**: `@expo/vector-icons` 설치가 `expo-font@56`(SDK56용)을 끌어와 앱이 시작 시 크래시한 적 있음 → `expo install --fix` + expo-font를 SDK54용 `~14.0.12`로 고정해 해결. **새 패키지 설치 후 `npx expo install --check` 필수.**
 - **config plugin 없는 expo-module**: `expo-in-app-updates`는 app.json plugins 배열에 넣으면 안 됨 (autolinking으로 자동 연결). 넣으면 SyntaxError.
 - **AdMob manifest 충돌**: `tools:replace="android:value"`로 라이브러리 기본값 덮어씀.
+- **PKCE (1.9.3~)**: `lib/supabase.ts`의 crypto 채움과 `-code-verifier` 삭제 막기를 지우지 말 것 — 없으면 약한 plain 방식으로 떨어지거나, 로그인 중 토큰이 갱신될 때 로그인이 실패한다. 확인: `node src/lib/authCallback.check.mjs`
 - **크래시 디버깅**: 네이티브 초기 크래시는 Sentry로 안 잡힘(JS 로드 전). ADB logcat 사용:
   `adb logcat -d | grep -A 20 "FATAL EXCEPTION"`
 - **`android/`는 저장소에 포함 (2026-12부터)**: 위젯·네이버 지도·R8·화면 방향·위치 권한 등 네이티브 커스텀이 모두 여기 있다.
@@ -134,6 +135,7 @@ cd android && ./gradlew clean bundleRelease
   - R8(1.8.6~, Play 'DEX 난독화 2%' 경고 대응): `proguard-rules.pro` 규칙을 지우면 실제로 깨졌던 것 — 위젯 클래스, `apploader`(백그라운드 위젯·알림 갱신), Serializable(알림 예약 전부 실패), `expo.modules.notifications`(기존 예약 알림 읽기). 새 네이티브 라이브러리를 넣으면 R8 빌드로 에뮬레이터에서 알림 예약·발송, 날씨, 지도, 광고를 꼭 확인할 것.
   - 화면 방향(1.8.8~, Play 대형 화면 권장): `MainActivity.kt`에서 `smallestScreenWidthDp < 600`일 때만 세로 고정, `styles.xml`에 `statusBarColor` 없음. 본문 폭은 `theme.ts`의 `WIDE` — 새 화면 본문에도 넣을 것.
   - 정확한 위치 권한 제거(1.8.10~): `expo-location`이 넣는 `ACCESS_FINE_LOCATION`을 manifest에서 `tools:node="remove"`로 뺌 (`app.json`의 `blockedPermissions`는 prebuild용).
+  - 백업(1.9.3~): 로그인 세션이 AsyncStorage DB(`RKStorage`)에 있어 구글 백업은 화면 잠금으로 암호화될 때만 올린다 — `res/xml/data_extraction_rules.xml`(12+), `xml-v28/backup_rules.xml`(9~11), `xml/backup_rules.xml`(8.1 이하는 DB 제외). 폰끼리 직접 옮기기는 9 이상에서 유지 (게스트는 다시 로그인할 수 없어 DB를 통째로 빼면 계정을 잃음)
 - **`npm audit fix` 금지**: `react-native` 안에 다른 버전(0.89)의 react-native를 하나 더 설치함 (2026-12 확인). 패치는 `npx expo install --fix`로만.
 - **prebuild 주의**: android 폴더에 커스텀(AdMob meta-data, AD_ID 권한, 인텐트 필터) 있어서 `expo prebuild` 재실행 시 덮어쓰기 위험. 직접 수정 선호.
 
