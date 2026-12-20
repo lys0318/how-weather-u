@@ -75,8 +75,13 @@ export default function MapScreen() {
   };
 
   // 지도 때문에 GPS를 새로 켜지 않는다 — 저장된 좌표(고른 지역 또는 마지막 위치) 우선, 없을 때만 위치 조회.
+  // 나중에 시작한 조회만 화면에 쓴다 — 지역·날짜를 바꾼 뒤 늦게 온 이전 응답이 새 결과를 덮지 않게
+  const locateSeq = useRef(0);
+  const loadSeq = useRef(0);
+
   // move=true면 이미 떠 있는 지도의 카메라도 옮긴다 (initialCamera는 처음 한 번만 쓰인다)
   const locate = useCallback(async (move: boolean) => {
+    const seq = ++locateSeq.current;
     const saved = await getLastCoords().catch(() => null);
     let c = saved ? { latitude: saved.lat, longitude: saved.lon } : null;
     if (!c) {
@@ -87,6 +92,7 @@ export default function MapScreen() {
         // 권한이 없으면 서울 기준으로 둘러보게 둔다
       }
     }
+    if (seq !== locateSeq.current) return;
     if (c) {
       setCenter(c); setMyCoords(c);
       if (move) moveTo(c.latitude, c.longitude, 12);
@@ -102,6 +108,7 @@ export default function MapScreen() {
   }), [locate]);
 
   const load = useCallback(async (lat: number, lon: number, key: DayKey, reg: RegionItem | null) => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -113,19 +120,22 @@ export default function MapScreen() {
         list = coord
           ? await fetchMapPlaces(coord.lat, coord.lon, ymd)
           : await fetchRegionPlaces(reg.cd, ymd, me ? { lat: me.latitude, lon: me.longitude } : null);
+        if (seq !== loadSeq.current) return;
         const mc = medianCenter(list);
         if (mc) moveTo(mc.latitude, mc.longitude, 12);
       } else {
         list = await fetchMapPlaces(lat, lon, ymd);
+        if (seq !== loadSeq.current) return;
       }
       setPlaces(list);
       // 홈·알림에서 넘어온 장소는 방금 받은 최신 값(혼잡·기온)으로 바꿔 보여준다
       setSelected((s) => (s ? list.find((p) => p.id === s.id) ?? s : s));
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       setError(e instanceof Error ? e.message : t('common.genError'));
       setPlaces([]);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [t, moveTo]);
 

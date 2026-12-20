@@ -150,25 +150,21 @@ export async function restorePurchases(): Promise<boolean> {
 }
 
 /**
- * 구독을 로그인 계정에 연결. 기기를 바꿔도 같은 계정이면 구독이 따라옴.
+ * 구독을 이 계정에 연결(로그아웃이면 해제)하고 구독 상태를 조회. 기기를 바꿔도 같은 계정이면 구독이 따라옴.
  * 게스트는 익명 ID로 두고, 나중에 로그인할 때 이 함수가 병합해 준다.
+ * 연결에 실패하면 RevenueCat은 아직 이전 계정을 보고 있으므로, 그 상태 대신 null(=모름)을 준다.
  */
-export async function linkPurchaseUser(userId: string): Promise<void> {
+export async function fetchPremiumStateFor(userId: string | null): Promise<PremiumState | null> {
   await initPurchases();
-  if (!configured) return;
-  try {
-    await RNPurchases.logIn(userId);
-  } catch (e) {
-    report('link failed', e);
+  if (configured) {
+    try {
+      if (userId) await RNPurchases.logIn(userId);
+      else await RNPurchases.logOut();
+    } catch (e) {
+      if (userId) report('link failed', e);
+      else console.warn('[purchases] 계정 해제 실패:', e);
+      return null;
+    }
   }
-}
-
-export async function unlinkPurchaseUser(): Promise<void> {
-  await initPurchases();
-  if (!configured) return;
-  try {
-    await RNPurchases.logOut();
-  } catch (e) {
-    console.warn('[purchases] 계정 해제 실패:', e);
-  }
+  return fetchPremiumState();
 }

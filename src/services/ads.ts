@@ -80,6 +80,7 @@ function loadInterstitial(): Promise<boolean> {
     }
 
     await delay(450);
+    if (!adsAllowed) return false; // 기다리는 사이 구독자로 확인됐거나 계정이 바뀌었으면 요청하지 않는다
 
     return new Promise<boolean>((resolve) => {
       let resolved = false;

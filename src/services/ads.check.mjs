@@ -42,5 +42,13 @@ assert.equal(count.show, 1);
 ads.setAdsAllowed(false);
 assert.equal(await runs(), true);
 assert.equal(count.show, 1);
+
+// 광고를 준비하며 기다리는 사이 허용이 풀리면 요청 자체를 보내지 않는다 (1.9.2)
+await new Promise((r) => setTimeout(r, 700)); // 앞에서 시작한 준비가 끝나기를 기다린다
+const before = count.create;
+ads.setAdsAllowed(true);
+ads.setAdsAllowed(false);
+await new Promise((r) => setTimeout(r, 700));
+assert.equal(count.create, before, '허용이 풀린 뒤 광고를 요청함');
 console.log('ads.check OK');
 process.exit(0); // 광고 로딩 대기 타이머가 남아 있어도 끝낸다

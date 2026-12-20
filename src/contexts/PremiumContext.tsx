@@ -6,8 +6,7 @@ import {
   initPurchases,
   fetchPremiumState,
   onPremiumChange,
-  linkPurchaseUser,
-  unlinkPurchaseUser,
+  fetchPremiumStateFor,
   isBillingAvailable,
   PremiumState,
   NO_PREMIUM,
@@ -73,15 +72,13 @@ export function PremiumProvider({ children }: { children: React.ReactNode }) {
     let live = true;
     const uid = user?.id ?? null;
     (async () => {
-      if (uid) await linkPurchaseUser(uid);
-      else await unlinkPurchaseUser();
-      const s = await fetchPremiumState();
-      if (!live || !s) return; // 조회 실패(오프라인 등) → 이번 실행에선 광고 없이 둔다 (구독자에게 광고가 나가는 것보다 낫다)
+      const s = await fetchPremiumStateFor(uid);
+      if (!live || !s) return; // 계정 연결·조회 실패(오프라인 등) → 이번 실행에선 광고 없이 둔다 (구독자에게 광고가 나가는 것보다 낫다)
       setPremium(s);
       setKnown(true);
       setCheckedFor(uid);
     })();
-    return () => { live = false; };
+    return () => { live = false; setPremium(NO_PREMIUM); }; // 계정이 바뀌면 이전 계정의 구독을 이어받지 않는다
   }, [user?.id, loading]);
 
   const adsAllowed = known && !loading && checkedFor === (user?.id ?? null) && !premium.isPremium;

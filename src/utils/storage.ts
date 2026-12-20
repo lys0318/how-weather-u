@@ -21,7 +21,7 @@ const KEYS = {
   GEN_PREFS: 'genPrefs',                          // 생성 시 칩 선택 기본값 (실내외/혼자같이/요리종류)
   PROFILE_PROMPTED: 'profilePrompted',            // 로그인 후 프로필 작성 1회 유도 여부
   WIDGET_MSG: 'widgetMsgChoice',                  // 홈위젯에 표시할 메시지 선택 (계정별, 1.9.1~)
-  WIDGET_WEATHER: 'widgetWeather',                // 위젯 즉시 갱신용 마지막 날씨 캐시
+  WIDGET_WEATHER: 'widgetWeather',                // 위젯 즉시 갱신용 마지막 날씨 캐시 (계정별, 1.9.2~ — 지역 별칭이 들어 있다)
   LAST_COORDS: 'lastCoords',                      // 위젯 백그라운드 갱신용 마지막 좌표
   GEN_COUNT: 'genCount',                          // 누적 생성 횟수 (인앱 리뷰 트리거)
   REVIEW_PROMPTED: 'reviewPrompted',              // 인앱 리뷰 노출 완료 여부
@@ -193,9 +193,19 @@ const MESSAGE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 // 읽고 다시 쓰는 사이에 계정이 바뀌어도 엉뚱한 계정에 쓰지 않게 키를 처음에 한 번만 정한다.
 const msgKey = () => scoped(KEYS.MESSAGES);
 
-export async function getMessages(): Promise<StoredMessage[]> {
-  return readMessages(msgKey());
+// 기록은 배열 하나를 읽고 고쳐 다시 쓴다 → 한 줄로 차례대로 해야 거의 동시에 온 저장·북마크가 서로를 덮어쓰지 않는다
+let msgQueue: Promise<unknown> = Promise.resolve();
+function inMsgOrder<T>(job: () => Promise<T>): Promise<T> {
+  const run = msgQueue.then(job);
+  msgQueue = run.catch(() => {});
+  return run;
 }
+
+export async function getMessages(): Promise<StoredMessage[]> {
+  const k = msgKey();
+  return inMsgOrder(() => readMessages(k));
+}
+// inMsgOrder 안에서만 부른다
 async function readMessages(k: string | null): Promise<StoredMessage[]> {
   if (!k) return [];
   const v = await AsyncStorage.getItem(k);
@@ -211,7 +221,7 @@ async function readMessages(k: string | null): Promise<StoredMessage[]> {
     });
     // 줄어든 만큼 저장소에도 반영 (다음 읽기 시 빠르게)
     if (filtered.length !== all.length) {
-      AsyncStorage.setItem(k, JSON.stringify(filtered)).catch(() => {});
+      await AsyncStorage.setItem(k, JSON.stringify(filtered)).catch(() => {});
     }
     return filtered;
   } catch {
@@ -223,8 +233,10 @@ async function readMessages(k: string | null): Promise<StoredMessage[]> {
 async function prependMessage(stored: StoredMessage): Promise<void> {
   const k = msgKey();
   if (!k) return;
-  const existing = await readMessages(k);
-  await AsyncStorage.setItem(k, JSON.stringify([stored, ...existing].slice(0, 100)));
+  await inMsgOrder(async () => {
+    const existing = await readMessages(k);
+    await AsyncStorage.setItem(k, JSON.stringify([stored, ...existing].slice(0, 100)));
+  });
 }
 
 export async function saveMessage(
@@ -276,21 +288,13 @@ export const setWidgetChoice = (c: WidgetChoice) => writeScoped(KEYS.WIDGET_MSG,
 
 // 위젯을 앱 밖(설정/히스토리)에서 즉시 갱신하려면 마지막 날씨가 필요 → 캐시.
 // 받은 시각도 남긴다 — 앱을 다시 열 때 1시간 이내면 먼저 보여주기 위해 (1.9.0~)
-export async function setLastWidgetWeather(w: WeatherInfo): Promise<void> {
-  await AsyncStorage.setItem(KEYS.WIDGET_WEATHER, JSON.stringify({ w, savedAt: Date.now() })).catch(() => {});
-}
+export const setLastWidgetWeather = (w: WeatherInfo) => writeScoped(KEYS.WIDGET_WEATHER, { w, savedAt: Date.now() });
 
 // 1.9.0 이전엔 WeatherInfo를 그대로 저장했다 → 두 형식 모두 읽는다 (예전 값은 savedAt 없음)
 export async function getLastWidgetWeatherStamped(): Promise<{ w: WeatherInfo; savedAt?: number } | null> {
-  try {
-    const v = await AsyncStorage.getItem(KEYS.WIDGET_WEATHER);
-    if (!v) return null;
-    const o = JSON.parse(v);
-    if (o && typeof o === 'object' && 'w' in o) return { w: o.w as WeatherInfo, savedAt: typeof o.savedAt === 'number' ? o.savedAt : undefined };
-    return { w: o as WeatherInfo };
-  } catch {
-    return null;
-  }
+  const o = await readScoped<{ w: WeatherInfo; savedAt?: number } | WeatherInfo | null>(KEYS.WIDGET_WEATHER, null);
+  if (!o) return null;
+  return 'w' in o ? o : { w: o };
 }
 
 export async function getLastWidgetWeather(): Promise<WeatherInfo | null> {
@@ -341,8 +345,8 @@ export async function getLastCoords(): Promise<UsableCoords | null> {
 // 같은 폰에서 다시 로그인하면 그대로 나오고, 다른 계정에는 안 보인다. 서버로는 보내지 않는다.
 // shortcut: 90일 미사용으로 서버가 지운 게스트의 계정별 키는 폰에 남음, 쌓이는 게 보이면 로그인 시 정리
 const SCOPED = [KEYS.REGIONS, KEYS.ACTIVE_PLACE, KEYS.FAVS];
-// 메시지 기록·위젯 고정 메시지·축하 창 본 날짜도 계정별 (1.9.1~). 게스트는 메시지를 저장하지 않아 옮기지 않는다
-const HISTORY = [KEYS.MESSAGES, KEYS.WIDGET_MSG, KEYS.GAME_SEEN];
+// 메시지 기록·위젯 고정 메시지·축하 창 본 날짜(1.9.1~), 위젯용 마지막 날씨(1.9.2~)도 계정별. 게스트는 메시지를 저장하지 않아 옮기지 않는다
+const HISTORY = [KEYS.MESSAGES, KEYS.WIDGET_MSG, KEYS.GAME_SEEN, KEYS.WIDGET_WEATHER];
 let storageUser: string | null = null;
 export function setStorageUser(id: string | null): void {
   storageUser = id;
@@ -388,31 +392,32 @@ export async function moveScopedData(fromId: string, toId: string): Promise<void
   await removeScopedData(fromId);
 }
 export async function removeScopedData(id: string): Promise<void> {
-  await AsyncStorage.multiRemove([...SCOPED, ...HISTORY].map((k) => `${k}:${id}`)).catch(() => {});
+  await inMsgOrder(() => AsyncStorage.multiRemove([...SCOPED, ...HISTORY].map((k) => `${k}:${id}`))).catch(() => {});
 }
 
 /**
- * 1.9.0까지 계정 구분 없이 둔 기록을 앱이 처음 복원한 계정 것으로 옮긴다 (그때는 로그아웃하면 지웠으니 지금 계정 것).
- * 복원된 계정이 없으면(세션 만료) 주인을 알 수 없어 지운다. 옮기기에 실패하면 옛 키를 남겨 다음에 다시 한다.
+ * 예전 버전이 계정 구분 없이 둔 기록을 지금 계정 것으로 옮긴다. 한 폰을 여럿이 쓰는 경우는 드물어 주인은 따지지 않는다.
+ * 세션이 없으면 그대로 둔다 — 오프라인에서 토큰이 만료돼도 null이 오므로, 지우면 곧 돌아올 계정의 기록이 사라진다.
+ * 실패하면 옛 키를 남겨 다음에 다시 한다. 그 사이 새로 쌓인 것은 덮어쓰지 않고, 메시지는 새 기록 뒤에 잇는다.
  */
 export async function adoptLegacyData(userId: string | null): Promise<void> {
-  const vals = await AsyncStorage.multiGet(HISTORY).catch(() => null);
-  if (!vals) return;
-  if (vals.every(([, v]) => v === null)) {
-    await AsyncStorage.multiRemove([KEYS.BOOKMARKS]).catch(() => {});
-    return;
-  }
-  if (userId) {
-    const pairs = vals
-      .filter(([, v]) => v !== null)
-      .map(([k, v]) => [`${k}:${userId}`, v] as [string, string]);
-    try {
-      await AsyncStorage.multiSet(pairs);
-    } catch {
-      return;
+  if (!userId) return;
+  await inMsgOrder(async () => {
+    const old = (await AsyncStorage.multiGet(HISTORY)).filter((p): p is [string, string] => p[1] !== null);
+    if (old.length) {
+      const mine = new Map(await AsyncStorage.multiGet(old.map(([k]) => `${k}:${userId}`)));
+      await AsyncStorage.multiSet(old.map(([k, v]) => {
+        const cur = mine.get(`${k}:${userId}`);
+        return [`${k}:${userId}`, !cur ? v : k === KEYS.MESSAGES ? joinMessages(cur, v) : cur];
+      }));
     }
-  }
-  await AsyncStorage.multiRemove([...HISTORY, KEYS.BOOKMARKS]).catch(() => {});
+    await AsyncStorage.multiRemove([...HISTORY, KEYS.BOOKMARKS]);
+  }).catch(() => {});
+}
+function joinMessages(cur: string, old: string): string {
+  const now = JSON.parse(cur) as StoredMessage[];
+  const ids = new Set(now.map((m) => m.id));
+  return JSON.stringify([...now, ...(JSON.parse(old) as StoredMessage[]).filter((m) => !ids.has(m.id))].slice(0, 100));
 }
 
 // 마지막에 고른 메시지 말투 — 개인 정보가 아니라 계정과 무관하게 하나만 둔다
@@ -493,18 +498,20 @@ export async function saveEntry(
  */
 export async function toggleBookmark(id: string, current?: boolean): Promise<void> {
   const k = msgKey();
-  const messages = await readMessages(k);
-  const target = messages.find((m) => m.id === id);
-  const newState = !(current ?? target?.isBookmarked ?? false);
+  const { target, newState } = await inMsgOrder(async () => {
+    const messages = await readMessages(k);
+    const target = messages.find((m) => m.id === id);
+    const newState = !(current ?? target?.isBookmarked ?? false);
+    if (k && target) {
+      const updated = messages.map((m) =>
+        m.id === id ? { ...m, isBookmarked: newState } : m
+      );
+      // 로컬 즉시 반영 (낙관적 업데이트)
+      await AsyncStorage.setItem(k, JSON.stringify(updated));
+    }
+    return { target, newState };
+  });
   if (!target && newState) return; // 이 폰에 없는 메시지는 올릴 내용이 없다
-
-  if (target) {
-    const updated = messages.map((m) =>
-      m.id === id ? { ...m, isBookmarked: newState } : m
-    );
-    // 로컬 즉시 반영 (낙관적 업데이트)
-    if (k) await AsyncStorage.setItem(k, JSON.stringify(updated));
-  }
 
   // 클라우드 동기화 (실패해도 로컬은 유지됨)
   try {
@@ -521,11 +528,22 @@ export async function toggleBookmark(id: string, current?: boolean): Promise<voi
 }
 
 /**
- * 로그아웃할 때 그 계정의 메시지 기록·위젯 고정 메시지를 지운다 (관심 지역·찜은 남긴다 — 게스트는 removeScopedData).
- * 알림·방해금지 같은 기기 설정과 위젯용 마지막 날씨·좌표는 기기 것이라 남긴다 (탈퇴 때는 전부 삭제).
+ * 로그아웃할 때 그 계정의 메시지 기록·위젯 고정 메시지·마지막 날씨를 지운다 (관심 지역·찜은 남긴다 — 게스트는 removeScopedData).
+ * 알림·방해금지 같은 기기 설정과 마지막 좌표는 기기 것이라 남긴다 (탈퇴 때는 clearDeviceData).
  */
 export async function clearAccountData(id: string): Promise<void> {
-  await AsyncStorage.multiRemove(HISTORY.map((k) => `${k}:${id}`));
+  await inMsgOrder(() => AsyncStorage.multiRemove(HISTORY.map((k) => `${k}:${id}`)));
+}
+
+/** 탈퇴: 폰에 둔 것을 모두 지우되, 같은 폰을 쓰는 다른 계정의 관심 지역·찜·기록은 남긴다. */
+export async function clearDeviceData(deletedId: string): Promise<void> {
+  const perAccount = [...SCOPED, ...HISTORY, KEYS.PROFILE_PROMPTED].map((k) => `${k}:`);
+  await inMsgOrder(async () => {
+    const keys = await AsyncStorage.getAllKeys();
+    await AsyncStorage.multiRemove(
+      keys.filter((k) => k.endsWith(`:${deletedId}`) || !perAccount.some((p) => k.startsWith(p))),
+    );
+  });
 }
 
 export async function getBookmarks(): Promise<StoredMessage[]> {

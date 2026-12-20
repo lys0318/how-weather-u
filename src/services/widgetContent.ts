@@ -40,9 +40,8 @@ export async function buildWidgetPayload(weather: WeatherInfo): Promise<WidgetPa
 }
 
 // 단일 진입점: 마지막 날씨 캐시로 위젯 즉시 갱신 (홈/설정/히스토리 공용).
-// 날씨 캐시 없으면(앱 첫 실행 전) 조용히 skip — 다음 홈 방문 때 채워짐.
+// 이 계정으로 받은 날씨가 없으면(첫 실행·계정 변경·로그아웃) 기본 문구로 되돌린다 — 다음 홈 방문 때 채워짐.
 export async function pushWidget(): Promise<void> {
   const weather = await getLastWidgetWeather();
-  if (!weather) return;
-  await updateWidgetData(await buildWidgetPayload(weather));
+  await updateWidgetData(weather ? await buildWidgetPayload(weather) : null);
 }

@@ -42,7 +42,9 @@ const old = w.fetchWeather();             // 현재 위치: GPS 기다리는 중
 await tick();
 await w.changePlace({ kind: 'region', cd: 'R' }); // 그 사이 홈에서 제주시로 바꾼다
 globalThis.releaseGps();                  // 이전 GPS 응답이 늦게 도착
-await old.catch(() => {});
+// 이전 요청을 기다리던 화면(앱 복귀 새로고침 등)에도 새 지역 날씨를 준다 — 이전 지역이 화면을 덮지 않게 (1.9.2)
+const late = await old;
+assert.equal(late.city, '제주시', `늦게 온 이전 위치 날씨가 화면에 전달됨: ${late.city}`);
 const now = await w.fetchWeather();
 assert.equal(now.city, '제주시', `새 지역 대신 이전 위치 날씨가 캐시됨: ${now.city}`);
 console.log('weather.check OK');

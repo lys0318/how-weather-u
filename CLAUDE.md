@@ -71,10 +71,11 @@ supabase/functions/    Edge Functions (Deno)
 - 10분 인메모리 캐시. 앱이 앞으로 돌아오면 `useWeather`가 다시 읽는다 (메모리에 살아 있던 앱이 어제 날씨를 보여주던 문제)
 - 위치는 **대략적인 위치**만 사용 (1.8.10부터, 오차 1~2km). 거리는 "약 Nkm"로만 표시(`distanceLabel`). 정확한 위치를 다시 넣으면 Play Console 신고 대상(2027-01-27 시행)
 - 눈/비 안내 구분은 `isSnowSlot` (눈 예보, 또는 영하인데 강수확률만 있는 경우)
-- 관심 지역(1.9.0~, 최대 5곳·시군구): 고른 곳(현재 위치/저장한 시군구 = `activePlace`)이 홈·위젯·알림·지도 시작의 기준 — `fetchWeather`·`getLastCoords`가 본다. 바꿀 땐 `changePlace` (모든 탭이 `onPlaceChange`로 다시 읽음). 관심 지역·찜(최대 50)은 기기에 **계정별 키**(`키:userId`)로 저장 — 실계정은 로그아웃해도 남고 게스트는 로그아웃 시 삭제, 게스트→로그인 시 새 계정이 비어 있으면 옮김. 위치 권한이 꺼졌거나 30일 지난 GPS 좌표는 안 씀. 마지막 날씨가 1시간 안이면 먼저 보여줌('N분 전 기준'). 지역을 바꾸면 그 전에 시작한 GPS 응답은 캐시에 안 넣음(`placeGen`을 요청 시작 때 정함). 확인: `node src/constants/place.check.mjs`, `node src/utils/storage.check.mjs`, `node src/services/weather.check.mjs`
-- 계정별 기기 데이터(1.9.1~): 메시지 기록·위젯 고정 메시지·축하 창 본 날짜도 `키:userId` — 로그아웃 버튼이 아닌 경로(세션 만료·계정 변경)로 바뀌어도 이전 계정 것이 안 보임. 1.9.0까지의 공용 키는 앱이 처음 복원한 계정으로 옮김(`adoptLegacyData`). 프로필 캐시도 계정 id로 구분. 확인: `node src/services/profile.check.mjs`
+- 관심 지역(1.9.0~, 최대 5곳·시군구): 고른 곳(현재 위치/저장한 시군구 = `activePlace`)이 홈·위젯·알림·지도 시작의 기준 — `fetchWeather`·`getLastCoords`가 본다. 바꿀 땐 `changePlace` (모든 탭이 `onPlaceChange`로 다시 읽음). 관심 지역·찜(최대 50)은 기기에 **계정별 키**(`키:userId`)로 저장 — 실계정은 로그아웃해도 남고 게스트는 로그아웃 시 삭제, 게스트→로그인 시 새 계정이 비어 있으면 옮김. 위치 권한이 꺼졌거나 30일 지난 GPS 좌표는 안 씀. 마지막 날씨가 1시간 안이면 먼저 보여줌('N분 전 기준'). 지역을 바꾸면 그 전에 시작한 GPS 응답은 캐시에 안 넣고(`placeGen`을 요청 시작 때 정함), 그 요청을 기다리던 화면에는 새 지역 날씨를 줌(`fetchWeather`). 지도 조회도 마지막에 시작한 것만 화면에 씀(`loadSeq`·`locateSeq`). 확인: `node src/constants/place.check.mjs`, `node src/utils/storage.check.mjs`, `node src/services/weather.check.mjs`
+- 계정별 기기 데이터(1.9.1~): 메시지 기록·위젯 고정 메시지·축하 창 본 날짜도 `키:userId` — 로그아웃 버튼이 아닌 경로(세션 만료·계정 변경)로 바뀌어도 이전 계정 것이 안 보임. 예전 공용 키는 지금 계정으로 옮김(`adoptLegacyData` — 주인은 안 따짐. 새 기록은 덮어쓰지 않고, 세션이 null이면 그대로 둠: 오프라인에서 토큰이 만료돼도 null이 옴). 프로필 캐시도 계정 id로 구분. 확인: `node src/services/profile.check.mjs`
+- 1.9.2~: 위젯용 마지막 날씨(지역 별칭 포함)도 계정별, 이 계정으로 받은 날씨가 없으면 `pushWidget`이 위젯을 네이티브 기본 문구로 되돌림. 메시지 저장·북마크·정리는 `inMsgOrder`로 차례대로(겹치면 한 건이 사라짐). 탈퇴는 `AsyncStorage.clear()` 대신 `clearDeviceData`(같은 폰의 다른 계정 것은 남김)
 - 다시 시도·말투(1.9.0~): 다시 시도는 `runWithGate(…, { noAd: true })` — 서버가 Claude 호출 전에 사용을 기록하므로 광고·생성권 없이. 말투는 메시지만, 서버 `STYLES` 허용 목록 값만 프롬프트에 들어감 (확인: `node src/hooks/useGenerationGate.check.mjs`, `node src/services/backend.check.mjs`)
-- 광고·생성 실패(1.9.1~): 모든 광고(배너·네이티브·전면)는 `adsAllowed`(지금 계정의 구독 상태가 확인됐고 구독자가 아님)일 때만 요청·표시 — `runWithGate(cb, { adsAllowed, onCapped })`, `ads.ts`의 `setAdsAllowed`. 생성 실패는 문구가 아니라 서버 코드·HTTP 상태로 분류(`toGenError` — `LIMIT_EXCEEDED`면 한도). 확인: `node src/services/ads.check.mjs`
+- 광고·생성 실패(1.9.1~): 모든 광고(배너·네이티브·전면)는 `adsAllowed`(지금 계정의 구독 상태가 확인됐고 구독자가 아님)일 때만 요청·표시 — `runWithGate(cb, { adsAllowed, onCapped })`, `ads.ts`의 `setAdsAllowed`. RevenueCat 계정 연결에 실패하면 구독 안 함이 아니라 '모름'이라 광고 없음(`fetchPremiumStateFor`). 생성 실패는 문구가 아니라 서버 코드·HTTP 상태로 분류(`toGenError` — `LIMIT_EXCEEDED`면 한도). 확인: `node src/services/ads.check.mjs`, `node src/services/purchases.check.mjs`
 
 ### 날씨 맵
 - `tour-map` 한 함수가 원본 API(관광공사·기상청·서울 도시데이터)를 모두 부르고 DB에 캐시. 앱은 이 함수만 호출
@@ -117,6 +118,7 @@ cd android && ./gradlew clean bundleRelease
 - **버전 올릴 때**: `android/app/build.gradle`의 versionCode/versionName + `app.json`의 version/versionCode + `SettingsScreen.tsx` 표시 버전, 3곳 동시
 - **Edge Function 배포**: `SUPABASE_ACCESS_TOKEN=... npx supabase functions deploy <name> --project-ref uxjpsnkecvztwlcbwwuq --no-verify-jwt`
 - **DB 마이그레이션**: Supabase Management API 또는 대시보드 SQL Editor (`supabase/migrations/`, 번호 순서대로. 대시보드에서 직접 바꾸면 파일에도 남길 것). 파일 번호는 겹치면 안 됨 — 확인: `node supabase/migrations/migrations.check.mjs`
+- **테스트**: `npm test` (모든 `*.check.*`를 한 번에, Node 23.5+)
 - **lint**: `npm run lint` (ESLint 9 flat config `eslint.config.js`, 서식은 prettier 별도). 오류 0 유지, 경고는 any·exhaustive-deps 위주
 
 ## 주의사항 (과거 트러블)

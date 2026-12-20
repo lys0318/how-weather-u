@@ -258,7 +258,10 @@ export async function fetchWeather(): Promise<WeatherInfo> {
     const p: Promise<WeatherInfo> = loadWeather().finally(() => { if (inFlight === p) inFlight = null; });
     inFlight = p;
   }
-  return inFlight;
+  // 기다리는 사이 지역(계정)이 바뀌었으면 새 지역 것을 준다 — 늦게 온 이전 지역 날씨가 화면을 덮지 않게
+  const gen = placeGen;
+  const w = await inFlight;
+  return gen === placeGen ? w : fetchWeather();
 }
 
 async function loadWeather(): Promise<WeatherInfo> {

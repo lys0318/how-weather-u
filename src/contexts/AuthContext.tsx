@@ -4,12 +4,11 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import * as AuthSession from 'expo-auth-session';
 import * as QueryParams from 'expo-auth-session/build/QueryParams';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { cancelAllNotifications } from '../services/notification';
 import { setUserContext, captureMessage } from '../lib/sentry';
 import { waitForLinkOrReturn } from '../utils/oauthWait';
-import { clearAccountData, setStorageUser, hasScopedData, moveScopedData, removeScopedData, adoptLegacyData } from '../utils/storage';
+import { clearAccountData, clearDeviceData, setStorageUser, hasScopedData, moveScopedData, removeScopedData, adoptLegacyData } from '../utils/storage';
 import { AuthUser, shouldMoveGuestData } from '../constants/place';
 import { resetPlaceState } from '../services/weather';
 import { invalidateProfileCache } from '../services/profile';
@@ -84,17 +83,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 메시지 기록·프로필도 계정별이라, 로그아웃 버튼이 아닌 경로(세션 만료·SIGNED_OUT·계정 변경)로 바뀌어도 여기서 함께 바뀐다.
   const userRef = useRef<AuthUser | null>(null);
   const userChain = useRef<Promise<void>>(Promise.resolve());
-  const restored = useRef(false);
   const applyUser = useCallback((s: Session | null) => {
     const next: AuthUser | null = s?.user ? { id: s.user.id, anon: s.user.is_anonymous ?? false } : null;
     const run = async () => {
-      // 처음 복원한 세션 = 1.9.0까지 계정 구분 없이 둔 기록의 주인
-      if (!restored.current) {
-        restored.current = true;
-        await adoptLegacyData(next?.id ?? null);
-      }
       const prev = userRef.current;
       if (prev?.id === next?.id) return; // 토큰 갱신 등 같은 계정
+      await adoptLegacyData(next?.id ?? null);
       // 게스트가 구글·카카오로 로그인하면 새 계정이 된다 — 새 계정이 비어 있을 때만 게스트 것을 옮긴다
       if (next && shouldMoveGuestData(prev, next, false) && !(await hasScopedData(next.id))) {
         await moveScopedData(prev!.id, next.id);
@@ -103,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStorageUser(next?.id ?? null);
       invalidateProfileCache();
       resetPlaceState(); // 이전 계정 지역의 날씨가 남지 않게
-      if (prev) pushWidget().catch(() => {}); // 위젯의 이전 계정 고정 메시지를 내린다
+      pushWidget().catch(() => {}); // 위젯에서 이전 계정의 지역 별칭·메시지를 내린다
     };
     userChain.current = userChain.current.then(run).catch(() => {});
     return userChain.current;
@@ -302,7 +296,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /**
    * 계정 영구 탈퇴
    * 1) 서버: Edge Function 호출 → auth.users 삭제 (usage_log 등 cascade)
-   * 2) 로컬: AsyncStorage 비우기 + 예약 알림 모두 취소
+   * 2) 로컬: 다른 계정 것만 남기고 비우기 + 예약 알림 모두 취소
    * 3) 클라이언트 세션 정리 (signOut)
    */
   const deleteAccount = useCallback(async () => {
@@ -331,9 +325,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // 로컬 데이터 정리
     try { await cancelAllNotifications(); } catch {}
-    // 위젯(네이티브 저장소)에 메시지가 남지 않게 날씨 브리핑으로 바꿔 둔 뒤 전부 지운다
-    try { await clearAccountData(sess.user.id); await pushWidget(); } catch {}
-    try { await AsyncStorage.clear(); } catch {}
+    // 같은 폰의 다른 계정 것은 남기고 지운 뒤, 위젯(네이티브 저장소)도 기본 문구로 되돌린다
+    try { await clearDeviceData(sess.user.id); await pushWidget(); } catch {}
     invalidateProfileCache();
 
     // 서버 세션도 만료시키고 클라이언트 상태 클리어

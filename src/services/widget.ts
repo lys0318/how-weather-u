@@ -24,11 +24,11 @@ export async function hasWidgets(): Promise<boolean> {
   }
 }
 
-// 위젯 데이터 갱신 (안드로이드/브리지 없으면 no-op).
-export async function updateWidgetData(p: WidgetPayload): Promise<void> {
+// 위젯 데이터 갱신 (안드로이드/브리지 없으면 no-op). null이면 네이티브 기본 문구(WidgetData.read)로 되돌린다.
+export async function updateWidgetData(p: WidgetPayload | null): Promise<void> {
   if (Platform.OS !== 'android' || !Bridge) return;
   try {
-    Bridge.setData(JSON.stringify(p));
+    Bridge.setData(p ? JSON.stringify(p) : '');
   } catch {
     // 위젯 미추가 등 — 무해
   }
