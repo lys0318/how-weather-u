@@ -8,7 +8,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "eslint .",
-    "test": "node --test \"src/**/*.check.mjs\" \"supabase/**/*.check.{mjs,ts}\""
+    "test": "node --test \"docs/**/*.check.mjs\" \"src/**/*.check.mjs\" \"supabase/**/*.check.{mjs,ts}\""
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
